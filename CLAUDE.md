@@ -77,6 +77,9 @@ in italiano semplice, senza gergo tecnico.
   ⏰ `mettiSveglia()` scarica un .ics con i due allarmi ricorrenti nel calendario del telefono. Ufficio: `boxAperture()` in `extraOggiUff()`.
   Prove: `test/prova-allarmi.js` (script, finto Firestore), `test/prova-apertura.js` (pagine).
 - 📅 Pagina del tecnico: in alto `settimanaTec()` (lun–dom, frecce `ui.tecW`, giorno scelto `ui.tecG`, assenze da oreLibere); sotto, nella scheda "oggi", gli interventi del giorno scelto per esteso (`intCard` con `esteso` + `dettaglioTec()`: indirizzo con mappe, telefono, impianto, collega, descrizione intera). Sotto la settimana solo i lavori del giorno; le altre sezioni (prossimi, mese, clienti, inviati, furgone, ore, da assegnare `liberi`, + lavoro non programmato) sono nel ☰ Menu (`menuTecnico()`, `data-m`), aperte con `ui.tecF` e il pulsante ← I lavori del giorno. Prova: `test/prova-settimana.js`.
+- ✉️ Lettere e comunicazioni (tab Gestione `lettere`, `vLettere()`, ufficio, regole `office()`): `comunicazioni/{id}` = {numero (N/anno, `numLettera()`), data, luogo,
+  clienteId, destinatario (righe), oggetto, apertura, testo, saluti, firma, allegati}; `formLettera()` con modelli `MODELLI_LETTERA()`, `detLettera()`,
+  `letteraPdf(l, anteprima)` con la stessa carta intestata dei preventivi (`cartaIntestata(doc, W, M, y)`, usata anche da `prevPdf`). Prova `test/prova-lettere.js`.
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
   "Calendario pubblico" iCloud in `calendariFeed/impostazioni.icloudUrl`; `scripts/calendari.js` (workflow avvisi, ogni 10 min)

@@ -40,6 +40,8 @@ service cloud.firestore {
     match /fatture/{id} { allow read, write: if office(); }
     match /ordini/{id} { allow read, write: if office(); }
     match /contratti/{id} { allow read, write: if office(); }
+    // lettere e comunicazioni su carta intestata
+    match /comunicazioni/{id} { allow read, write: if office(); }
     // F-gas: i tecnici registrano l'intervento dal rapportino ma non lo vedono; detrazioni solo ufficio vero
     match /fgasOps/{id} { allow create: if active(); allow read, update, delete: if ufficio(); }
     match /detrazioni/{id} { allow read, write: if ufficio(); }

@@ -276,7 +276,7 @@ const AZIENDA = {nome: "iTeam", legale: "Via dei Mille 2, 10024 Moncalieri (TO)"
 // Biglietto da visita virtuale (pulsante QR in alto a sinistra): riferimenti dell'ufficio sempre presenti
 const BIGLIETTO = {email: "ufficio@iteamservice.it", servizi: "Impianti di climatizzazione - Impianti fotovoltaici", via: "Via dei Mille 2", citta: "Moncalieri", prov: "TO", cap: "10024"};
 const aziendaTxt = () => `${AZIENDA.ragione}\n${AZIENDA.attivita}\nSede legale: ${AZIENDA.legale}\nSede operativa: ${AZIENDA.operativa}\nTel. ${AZIENDA.tel}\nEmail: ${AZIENDA.email} - PEC: ${AZIENDA.pec}\nP.IVA ${AZIENDA.piva} - SDI ${AZIENDA.sdi}`;
-const COLS = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","promemoriaClienti","contratti","ordini"];
+const COLS = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","promemoriaClienti","contratti","ordini","comunicazioni"];
 let LISTINO = [];
 const DEFAULT_LAVORI = [
   "Pulizia filtri unità interna","Sanificazione batteria / evaporatore","Pulizia unità esterna / condensatore",
@@ -553,7 +553,7 @@ function openForm(o){
     const optHtml = () => opts.map(op => { const [val, txt] = Array.isArray(op) ? op : [op, op]; return `<option value="${esc(val)}" ${String(v ?? "") === String(val) ? "selected" : ""}>${esc(txt)}</option>`; }).join("");
     switch (f.type) {
       case "select": return `${lb}${f.search ? `<input class="search fsearch" data-s="${f.k}" placeholder="🔍 Scrivi le prime lettere per cercare…" autocomplete="off" autocapitalize="none" spellcheck="false"><div class="smatch" data-sm="${f.k}"></div>` : ""}<select data-k="${f.k}">${optHtml()}</select>`;
-      case "textarea": return `${lb}<textarea data-k="${f.k}" placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`;
+      case "textarea": return `${lb}<textarea data-k="${f.k}" placeholder="${esc(f.ph || "")}"${f.rows ? ` style="min-height:${f.rows * 22}px"` : ""}>${esc(v)}</textarea>`;
       case "checkbox": return `<label class="cb"><input type="checkbox" data-k="${f.k}" ${v ? "checked" : ""}> ${esc(f.label)}</label>`;
       case "time": return `${lb}<div class="tnow"><input type="time" data-k="${f.k}" value="${esc(v)}"><button type="button" class="btn sm" data-now="${f.k}">Adesso</button></div>`;
       case "checks": { const sel = new Set(v || []); return `${lb}<div class="checks">${opts.map(op => `<label class="${sel.has(op) ? "on" : ""}"><input type="checkbox" data-ck="${f.k}" value="${esc(op)}" ${sel.has(op) ? "checked" : ""}><span>${esc(op)}</span></label>`).join("")}</div>`; }
@@ -2188,6 +2188,15 @@ function firmaPreventivo(p){
     onSave: async v => { if (!v.firma) { toast("Manca la firma"); throw new Error("x"); } await patch("preventivi", p.id, {stato: "Accettato", firmaCliente: v.firma, firmatoDa: v.firmatoDa, firmatoIl: new Date().toISOString()}); toast("✅ Preventivo accettato e firmato"); setTimeout(() => { const n = byId("preventivi", p.id); if (n) detPreventivo(n); }, 400); }
   });
 }
+// carta intestata comune (preventivi e lettere): logo a sinistra, dati dell'azienda a destra, riga blu
+function cartaIntestata(doc, W, M, y){
+  const blue = [52, 114, 194];
+  try { doc.addImage(LOGO, "PNG", M, y + 2, 52, 15); } catch(e){}
+  doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(20); doc.text(AZIENDA.ragione, W - M, y + 3, {align: "right"});
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90);
+  [AZIENDA.attivita, "Sede legale: " + AZIENDA.legale, "Sede operativa: " + AZIENDA.operativa, "Tel. " + AZIENDA.tel + " - " + AZIENDA.email, "P.IVA " + AZIENDA.piva + " - PEC " + AZIENDA.pec].forEach((l, i) => doc.text(l, W - M, y + 7.5 + i * 3.8, {align: "right"}));
+  y += 28; doc.setDrawColor(...blue); doc.setLineWidth(0.8); doc.line(M, y, W - M, y); return y + 8;
+}
 async function prevPdf(p, anteprima){
   toast(anteprima ? "Preparo l'anteprima…" : "Preparo il PDF…", 30000);
   let blob;
@@ -2195,11 +2204,7 @@ async function prevPdf(p, anteprima){
     const {jsPDF} = await loadJsPDF(); const t = prevTot(p), c = byId("clienti", p.clienteId) || {};
     const doc = new jsPDF({unit: "mm", format: "a4"}); const W = 210, M = 15; let y = 12; const blue = [52, 114, 194];
     const need = h => { if (y + h > 280) { doc.addPage(); y = 16; } };
-    try { doc.addImage(LOGO, "PNG", M, y + 2, 52, 15); } catch(e){}
-    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.text(AZIENDA.ragione, W - M, y + 3, {align: "right"});
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90);
-    [AZIENDA.attivita, "Sede legale: " + AZIENDA.legale, "Sede operativa: " + AZIENDA.operativa, "Tel. " + AZIENDA.tel + " - " + AZIENDA.email, "P.IVA " + AZIENDA.piva + " - PEC " + AZIENDA.pec].forEach((l, i) => doc.text(l, W - M, y + 7.5 + i * 3.8, {align: "right"}));
-    y += 28; doc.setDrawColor(...blue); doc.setLineWidth(0.8); doc.line(M, y, W - M, y); y += 8;
+    y = cartaIntestata(doc, W, M, y);
     doc.setTextColor(20); doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text("Preventivo n. " + p.numero, M, y);
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text("del " + fd(p.data) + (p.validita ? "  -  valido " + p.validita + " giorni" : ""), W - M, y, {align: "right"}); y += 7;
     doc.setFillColor(242, 246, 251); doc.roundedRect(M, y, W - 2 * M, 18, 2, 2, "F");
@@ -3409,7 +3414,7 @@ const ruolo = () => (mioAccount() || {}).ruolo || "";
 const puoEliminare = () => !mioAccount() || sonoTitolare() || ["admin", "ufficio", "ufficio_tecnico"].includes(ruolo());
 const sonoTitolare = () => !!(window.ITEAM && window.ITEAM.isOwner && window.ITEAM.isOwner());
 const puoContab = () => sonoTitolare() || !!(mioAccount() || {}).contabilita;
-const COLS_SOLO_UFFICIO = ["fatture", "ordini", "contratti"];
+const COLS_SOLO_UFFICIO = ["fatture", "ordini", "contratti", "comunicazioni"];
 const colsPerMe = () => { const r = ruolo(); return COLS.filter(c => !(["tecnico", "preventivatore", "tecnico_preventivatore"].includes(r) && COLS_SOLO_UFFICIO.includes(c)) && !(r === "tecnico" && ["preventivi", "listino"].includes(c))); };
 const fornitoriNoti = () => [...new Set([...(CFG.fornitori || []).map(f => f.nome), ...S.magazzino.map(m => m.fornitore), ...BUNDLES.filter(b => b.costo).map(b => b.marca), ...(S.contabilita || []).map(d => d.fornitore)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
 const fornitoreInfo = n => (CFG.fornitori || []).find(f => sameTec(f.nome, n)) || {nome: n};
@@ -5142,6 +5147,7 @@ const ALTRO = () => [
   ["ordini", "📦", "Ordini ai fornitori", "Da preventivi e scorte, per fornitore"],
   ["furgoni", "🚐", "Furgoni", "Materiale sul furgone di ogni tecnico"],
   ["contratti", "📝", "Contratti di manutenzione", "Canoni, rinnovi e visite"],
+  ["lettere", "✉️", "Lettere e comunicazioni", "Scrivi una lettera su carta intestata iTeam e scaricala in PDF"],
   ...(uffVero() ? [["fgas", "🧊", "Registro F-gas", "Interventi da comunicare e controlli perdite"],
     ["libretti", "📘", "Libretti e catasto", "Catasto CIT e rapporti di efficienza"],
     ["detr", "🧾", "Detrazioni fiscali", "Documenti e comunicazione ENEA"],
@@ -5149,8 +5155,111 @@ const ALTRO = () => [
   ...(puoContab() ? [["contab", "📒", "Contabilità", "Fatture fornitori e DDT (riservato)"]] : []),
   ...(puoEliminare() ? [["cestino", "🗑️", "Cestino e registro", "Ripristina ciò che è stato eliminato, chi ha cambiato cosa"]] : [])
 ];
+
+// ---------- ✉️ Lettere e comunicazioni su carta intestata (comunicazioni/{id}) ----------
+const MODELLI_LETTERA = () => ({
+  "Comunicazione generica": {oggetto: "Comunicazione", testo: "con la presente desideriamo comunicarVi che "},
+  "Sollecito di pagamento": {oggetto: "Sollecito di pagamento", testo: "da un controllo della nostra contabilità risulta ancora da saldare la fattura n. ___ del ___ di € ___.\n\nVi chiediamo cortesemente di provvedere al pagamento entro 10 giorni dal ricevimento della presente" + (CFG.iban ? ", con bonifico sull'IBAN " + ibanFmt(CFG.iban) : "") + ".\n\nSe il pagamento è già stato effettuato, vi preghiamo di non tenere conto di questa comunicazione."},
+  "Conferma appuntamento": {oggetto: "Conferma appuntamento", testo: "con la presente confermiamo l'appuntamento per il giorno ___ alle ore ___ presso ___ per ___.\n\nPer qualsiasi necessità o per spostare l'appuntamento potete contattarci al numero " + AZIENDA.tel + "."},
+  "Fine lavori": {oggetto: "Comunicazione di fine lavori", testo: "con la presente comunichiamo che in data ___ sono stati ultimati i lavori di ___ presso ___.\n\nGli impianti sono stati collaudati e lasciati funzionanti. Restiamo a disposizione per qualsiasi chiarimento."},
+  "Lettera libera": {oggetto: "", testo: ""}
+});
+const numLettera = () => { const a = today().slice(0, 4); const n = S.comunicazioni.filter(l => (l.data || "").slice(0, 4) === a).reduce((m, l) => Math.max(m, parseInt(l.numero) || 0), 0); return (n + 1) + "/" + a; };
+const destDaCliente = c => c ? [c.nome, c.indirizzo, [c.cap, c.citta].filter(Boolean).join(" ")].filter(Boolean).join("\n") : "";
+const dataLunga = d => { try { return new Date((d || today()) + "T12:00:00").toLocaleDateString("it-IT", {day: "numeric", month: "long", year: "numeric"}); } catch(e) { return fd(d); } };
+async function letteraPdf(l, anteprima){
+  toast(anteprima ? "Preparo l'anteprima…" : "Preparo il PDF…", 30000);
+  let blob;
+  try {
+    const {jsPDF} = await loadJsPDF();
+    const doc = new jsPDF({unit: "mm", format: "a4"}); const W = 210, M = 20; let y = 12;
+    const need = h => { if (y + h > 275) { doc.addPage(); y = cartaIntestata(doc, W, M, 12); } };
+    y = cartaIntestata(doc, W, M, y);
+    doc.setTextColor(20); doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+    doc.text((l.luogo || "Vinovo") + ", " + dataLunga(l.data), W - M, y, {align: "right"});
+    if (l.numero) { doc.setTextColor(110); doc.setFontSize(8.5); doc.text("Prot. n. " + l.numero, M, y); doc.setTextColor(20); doc.setFontSize(10); }
+    y += 10;
+    const dest = String(l.destinatario || "").split("\n").map(s => s.trim()).filter(Boolean);
+    if (dest.length) { const X = 118; doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(110); doc.text("Spett.le", X, y); y += 5; doc.setTextColor(20); doc.setFontSize(10.5);
+      dest.forEach((r, i) => { doc.setFont("helvetica", i === 0 ? "bold" : "normal"); doc.splitTextToSize(r, W - M - X).forEach(s => { doc.text(s, X, y); y += 5; }); }); y += 6; }
+    if (l.oggetto) { doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.splitTextToSize("Oggetto: " + l.oggetto, W - 2 * M).forEach(s => { need(6); doc.text(s, M, y); y += 5.2; }); y += 5; }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+    const corpo = [l.apertura, l.testo].filter(x => x && String(x).trim()).join("\n\n");
+    String(corpo).split("\n").forEach(par => { if (!par.trim()) { y += 3; return; } doc.splitTextToSize(par, W - 2 * M).forEach(s => { need(6); doc.text(s, M, y); y += 5.2; }); });
+    need(36); y += 8;
+    if (l.saluti) { doc.text(l.saluti, M, y); y += 12; }
+    const X2 = 125; doc.setFont("helvetica", "bold"); doc.text(AZIENDA.ragione, X2, y); y += 5;
+    if (l.firma) { doc.setFont("helvetica", "normal"); doc.text(l.firma, X2, y); y += 5; }
+    y += 10; doc.setDrawColor(150); doc.setLineWidth(0.3); doc.line(X2, y, W - M, y);
+    if (l.allegati) { y += 10; need(10); doc.setFontSize(9); doc.setFont("helvetica", "bold"); doc.text("Allegati:", M, y); doc.setFont("helvetica", "normal"); doc.splitTextToSize(l.allegati, W - 2 * M - 18).forEach(s => { doc.text(s, M + 16, y); y += 4.5; }); }
+    const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(`${AZIENDA.ragione} - P.IVA ${AZIENDA.piva} - ${AZIENDA.email}${np > 1 ? ` - pagina ${i} di ${np}` : ""}`, W / 2, 289, {align: "center"}); }
+    blob = doc.output("blob");
+  } catch(e) { clearToasts(); toast("Impossibile creare il PDF: controlla la connessione e riprova", 4500); return; }
+  clearToasts();
+  if (anteprima) { const url = URL.createObjectURL(blob); const w = window.open(url, "_blank"); if (w) { setTimeout(() => URL.revokeObjectURL(url), 60000); return; } }
+  let dl = null; try { dl = await claude.use("downloads"); } catch(e){}
+  if (!dl) { toast("Il salvataggio del PDF non è disponibile qui", 4000); return; }
+  const chi = (String(l.destinatario || "").split("\n")[0] || "").replace(/[\\/:*?"<>|]/g, "").trim();
+  try { await dl.save({filename: `Lettera ${String(l.numero || "").replace("/", "-")}${l.oggetto ? " - " + l.oggetto.replace(/[\\/:*?"<>|]/g, "").slice(0, 50) : ""}${chi ? " - " + chi.slice(0, 40) : ""}.pdf`, data: blob}); toast("PDF pronto: stampalo o invialo con Mail o WhatsApp", 4000); }
+  catch(e) { if (e && e.code !== "declined") toast("Salvataggio non riuscito", 3500); }
+}
+const testoLettera = l => [(l.luogo || "Vinovo") + ", " + dataLunga(l.data), l.destinatario ? "Spett.le\n" + l.destinatario : "", l.oggetto ? "Oggetto: " + l.oggetto : "", [l.apertura, l.testo].filter(Boolean).join("\n\n"), l.saluti || "", AZIENDA.ragione + (l.firma ? "\n" + l.firma : "")].filter(Boolean).join("\n\n");
+function formLettera(l = {}){
+  const io = sonoTitolare() ? "Tommaso Carone" : ((mioAccount() || {}).nome || "");
+  openForm({ title: l.id ? "Lettera n. " + (l.numero || "") : "Nuova lettera su carta intestata",
+    values: {data: today(), luogo: "Vinovo", numero: numLettera(), apertura: "Gentile Cliente,", saluti: "Distinti saluti", firma: io, ...l, modello: ""},
+    fields: [
+      ...(l.id ? [] : [{k:"modello", label:"Parti da un modello (facoltativo)", type:"select", options: [["", "— Nessuno, scrivo io —"], ...Object.keys(MODELLI_LETTERA())], rerender:true,
+        onChange: v => { const m = MODELLI_LETTERA()[v.modello]; if (!m) return; v.oggetto = m.oggetto; v.testo = m.testo; }}]),
+      {k:"clienteId", label:"Cliente (facoltativo: compila da solo il destinatario)", type:"select", search:true, options: v => cliOpts("— Nessun cliente / scrivo a mano —", v && v.clienteId), rerender:true,
+        onChange: v => { const c = byId("clienti", v.clienteId); if (c) { v.destinatario = destDaCliente(c); v.apertura = "Spett.le " + c.nome + ","; } }},
+      {k:"destinatario", label:"Destinatario (nome, via, CAP e città: una riga per volta)", type:"textarea", rows:4, ph:"Mario Rossi\nVia Roma 1\n10024 Moncalieri (TO)"},
+      {k:"luogo", label:"Luogo", half:true}, {k:"data", label:"Data", type:"date", half:true},
+      {k:"numero", label:"Numero di protocollo", half:true, ph:"es. 3/2026"},
+      {k:"oggetto", label:"Oggetto", ph:"es. Comunicazione di fine lavori"},
+      {k:"apertura", label:"Saluto iniziale", ph:"Gentile Cliente,"},
+      {k:"testo", label:"Testo della lettera", type:"textarea", rows:14, req:true, ph:"Scrivi qui la comunicazione. Lascia una riga vuota per andare a capo con un nuovo paragrafo."},
+      {k:"saluti", label:"Saluto finale", half:true, ph:"Distinti saluti"}, {k:"firma", label:"Firma (nome di chi firma)", half:true, ph:"Tommaso Carone"},
+      {k:"allegati", label:"Allegati (facoltativo)", ph:"es. copia fattura n. 12"}
+    ],
+    onSave: async v => { delete v.modello; const id = await save("comunicazioni", l.id || null, v); toast("Lettera salvata"); render(); const nuova = {...l, ...v, id: l.id || id}; setTimeout(() => detLettera(nuova), 50); },
+    onDelete: l.id ? async () => { await remove("comunicazioni", l.id); closeModal(); document.querySelectorAll(".ov").forEach(o => o.remove()); toast("Lettera eliminata"); render(); } : null
+  });
+}
+function detLettera(l){
+  const c = byId("clienti", l.clienteId);
+  const ov = modal(`<div class="row"><h2 style="flex:1">✉️ Lettera n. ${esc(l.numero || "")}</h2><span class="m">${esc(fd(l.data))}</span></div>
+    ${l.oggetto ? `<p><b>Oggetto: ${esc(l.oggetto)}</b></p>` : ""}
+    ${l.destinatario ? `<div class="m" style="white-space:pre-line;margin-bottom:8px">Spett.le ${esc(l.destinatario)}</div>` : ""}
+    <div class="card" style="white-space:pre-line;font-size:14px;line-height:1.45">${esc([l.apertura, l.testo].filter(Boolean).join("\n\n"))}\n\n${esc(l.saluti || "")}\n<b>${esc(AZIENDA.ragione)}</b>${l.firma ? "\n" + esc(l.firma) : ""}</div>
+    <div class="acts"><button class="btn pri" data-a="pdf">📄 Scarica PDF</button><button class="btn" data-a="ant">👁 Anteprima</button><button class="btn" data-a="edit">Modifica</button><button class="btn" data-a="dup">Duplica</button><button class="btn" data-a="copy">Copia testo</button>${c && c.email ? mailBtn(c.email, l.oggetto || "Comunicazione " + AZIENDA.nome, testoLettera(l)) : ""}</div>`);
+  ov.addEventListener("click", async e => {
+    const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+    if (a === "pdf") letteraPdf(l);
+    if (a === "ant") letteraPdf(l, true);
+    if (a === "edit") { closeModal(); formLettera(l); }
+    if (a === "dup") { closeModal(); const {id, numero, data, ...resto} = l; formLettera({...resto, data: today(), numero: numLettera()}); }
+    if (a === "copy") { try { await navigator.clipboard.writeText(testoLettera(l)); toast("Testo copiato"); } catch(err) { toast("Copia non consentita da questo browser"); } }
+  });
+}
+function vLettere(){
+  const q = (ui.q || "").toLowerCase().trim();
+  const l = S.comunicazioni.slice().sort((a, b) => (b.data || "").localeCompare(a.data || "") || (parseInt(b.numero) || 0) - (parseInt(a.numero) || 0))
+    .filter(x => !q || [x.numero, x.oggetto, x.destinatario, x.testo].join(" ").toLowerCase().includes(q));
+  return `<p class="m">Scrivi qualsiasi comunicazione o lettera: esce in PDF con il logo e i dati di iTeam in alto, come i preventivi. Poi la stampi o la mandi per email o WhatsApp.</p>
+  <button class="btn pri big" data-lett="new" style="margin-bottom:10px;width:100%">+ Nuova lettera</button>
+  ${S.comunicazioni.length > 5 ? `<input class="search" placeholder="Cerca per oggetto, destinatario, testo…" value="${esc(ui.q)}" data-q>` : ""}
+  ${l.length ? l.map(x => `<div class="card tap" data-lett="${x.id}"><div class="row"><span class="t" style="flex:1">${esc(x.oggetto || "(senza oggetto)")}</span><span class="chip">n. ${esc(x.numero || "-")}</span></div>
+    <div class="m">${esc(fd(x.data))}${x.destinatario ? " · " + esc(String(x.destinatario).split("\n")[0]) : ""}</div></div>`).join("") : empty(S.comunicazioni.length ? "Nessuna lettera trovata." : "Ancora nessuna lettera. Tocca «+ Nuova lettera» per scriverne una.")}`;
+}
+document.addEventListener("click", e => {
+  if (e.target.closest(".ov")) return;
+  const el = e.target.closest("[data-lett]"); if (!el) return;
+  if (el.dataset.lett === "new") return formLettera();
+  const x = byId("comunicazioni", el.dataset.lett); if (x) detLettera(x);
+});
 // ---- 🗑️ Cestino e registro delle modifiche (solo ufficio e amministratore) ----
-const NOMI_COL = {clienti: "Cliente", impianti: "Impianto", interventi: "Intervento", preventivi: "Preventivo", fatture: "Fattura", magazzino: "Articolo", dico: "DiCo", commesse: "Commessa", contratti: "Contratto", ordini: "Ordine", contabilita: "Fattura fornitore", crediti: "Da incassare", fgasOps: "Intervento F-gas", detrazioni: "Pratica detrazione", mezzi: "Mezzo", attrezzature: "Attrezzatura", oreLibere: "Ore / ferie / permesso", spese: "Altra spesa", giornate: "Apertura attività", presenze: "Presenza", impostazioni: "Impostazioni", config: "Impostazioni"};
+const NOMI_COL = {clienti: "Cliente", impianti: "Impianto", interventi: "Intervento", preventivi: "Preventivo", fatture: "Fattura", magazzino: "Articolo", dico: "DiCo", commesse: "Commessa", contratti: "Contratto", ordini: "Ordine", contabilita: "Fattura fornitore", crediti: "Da incassare", fgasOps: "Intervento F-gas", detrazioni: "Pratica detrazione", mezzi: "Mezzo", attrezzature: "Attrezzatura", oreLibere: "Ore / ferie / permesso", spese: "Altra spesa", giornate: "Apertura attività", presenze: "Presenza", comunicazioni: "Lettera", impostazioni: "Impostazioni", config: "Impostazioni"};
 const AZ = {crea: ["➕", "ha creato", "ok"], modifica: ["✏️", "ha modificato", ""], elimina: ["🗑️", "ha eliminato", "bad"], ripristina: ["♻️", "ha ripristinato", "ok"]};
 let CEST = {cestino: null, registro: null, carica: false};
 async function caricaCestino(){
@@ -5194,7 +5303,7 @@ document.addEventListener("click", async e => {
     try { await db.collection("cestino").doc(d.cestdel).delete(); CEST.cestino = CEST.cestino.filter(x => x.id !== d.cestdel); toast("Eliminato per sempre"); render(); } catch(err) { writeErr(err); } }
 });
 function vAltro(){
-  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino};
+  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere};
   const cur = ALTRO().find(a => a[0] === ui.altro);
   if (cur && V[cur[0]]) return `<button class="btn sm" data-altro="">← Gestione</button><h2 style="margin-top:12px">${cur[1]} ${esc(cur[2])}</h2>${V[cur[0]]()}`;
   return `<h2>Gestione</h2><div class="tiles">${ALTRO().map(([k, ic, t, d]) => `<div class="tile" data-altro="${k}"><div style="font-size:24px">${ic}</div><div class="t" style="margin-top:4px">${esc(t)}</div><div class="l">${esc(d)}</div></div>`).join("")}</div>`;
