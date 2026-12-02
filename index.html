@@ -4415,6 +4415,22 @@ function vContabScad(){
   ${mesiV.length ? mesiV.map(meseBlocco).join("") : empty("Niente da incassare o da pagare. 🎉")}
   <p class="m">Divise per mese di scadenza, dal più recente al più vecchio (i mesi passati con voci ancora aperte sono segnati ⚠️ scaduto). Le scadenze arrivano dalle fatture (termini 30/60/90 giorni, anche fine mese) e dalle altre spese. Quando arriva un bonifico tocca "✓ Arrivato"; quando paghi un fornitore "✓ Pagato". Le RiBa sono a parte, con il loro totale: quando le confermi alla banca tocca "🏦 Confermata" (il filtro 🏦 RiBa le mostra da sole). ↗ apre la scheda completa.</p>`;
 }
+// 📎 allega (o sostituisce) il PDF o la foto di una fattura di vendita dalla Tabella
+function allegaFileFattura(fid){
+  const f = byId("fatture", fid); if (!f) return;
+  if (!assetsNS) { toast("Il caricamento dei file non è attivo: controlla la connessione", 4000); return; }
+  if (f.file && f.file.url && !confirm("Questa fattura ha già un file allegato. Vuoi sostituirlo?")) return;
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,image/*";
+  inp.onchange = async () => { const file = inp.files && inp.files[0]; if (!file) return;
+    toast("Carico il file…", 60000);
+    try { const type = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
+      const up = await assetsNS.upload(new Blob([await file.arrayBuffer()], {type}), {type, cartella: "contabilita"});
+      await patch("fatture", fid, {file: {id: up.id, url: up.url, path: up.path || "", nome: file.name, tipo: type}});
+      clearToasts(); toast("📎 File allegato alla fattura " + (f.numero || ""), 3000); render();
+    } catch(e) { clearToasts(); toast("Caricamento non riuscito, riprova", 4000); } };
+  inp.click();
+}
+document.addEventListener("click", e => { const el = e.target.closest("[data-fatfile]"); if (!el || e.target.closest(".ov") || !puoContab()) return; allegaFileFattura(el.dataset.fatfile); });
 async function segnaFattoScad(col, id){
   if (id.includes("#")) { const [did, i] = id.split("#"), d = byId(col, did); if (!d || !rateDi(d)) return;
     const rate = d.rate.map((r, k) => k === +i ? {...r, pagata: true, pagataIl: today()} : r), aperta = rate.find(r => !r.pagata);
@@ -4467,6 +4483,7 @@ const TAB_COL = {
     {k:"ivaE", l:"IVA €", w:90, v: f => fatTot(f) - num(f.imponibile), m:true, tot:true}, {k:"totale", l:"Totale", w:105, v: fatTot, m:true, tot:true},
     {k:"termini", l:"Termini", w:120, ed:"sel", opt: TERMINI}, {k:"scadenza", l:"Scadenza", w:112, ed:"date"}, {k:"rate", l:"Rate", w:100, v: f => rateDi(f) ? `${f.rate.filter(r => r.pagata).length}/${f.rate.length} incassate` : ""}, {k:"metodo", l:"Pagamento", w:120, ed:"sel", opt: METODI_PAG},
     {k:"pagata", l:"Pagata", w:64, ed:"chk"}, {k:"dataPagamento", l:"Pagata il", w:112, ed:"date"},
+    {k:"allegato", l:"Fattura PDF", w:120, fileBtn: true, v: f => f.file && f.file.url ? "sì" : ""},
     {k:"residuo", l:"Da incassare", w:105, v: f => daIncassare(f) ? residuo(f) : 0, m:true, tot:true}],
   acquisti: [
     {k:"carico", l:"N. carico", w:80, ed:"text"}, {k:"tipo", l:"Tipo", w:130, v: d => d.tipo || ""}, {k:"numero", l:"N. fatt.", w:80, ed:"text"}, {k:"data", l:"Data", w:112, ed:"date"},
@@ -4496,6 +4513,7 @@ function vContabTabella(){
   const cella = (c, x) => {
     const v = tabVal(c, x), id = `${col}|${x.id}|${c.k}`;
     if (c.apriBtn) return `<td style="position:relative"><input data-tcell="${id}" data-tt="text" value="${esc(x[c.k] || "")}" style="padding-right:22px"><span data-topen="${col}|${x.id}" title="Apri la scheda" style="position:absolute;right:4px;top:7px;cursor:pointer;color:#4b2fc9;font-weight:800">↗</span></td>`;
+    if (c.fileBtn) return `<td style="text-align:center;white-space:nowrap">${x.file && x.file.url ? `<a class="btn sm" href="${esc(x.file.url)}" target="_blank" rel="noopener" style="padding:3px 8px;text-decoration:none" title="${esc(x.file.nome || "Apri il file")}">📎 Apri</a> <button class="btn sm" data-fatfile="${x.id}" title="Sostituisci il file" style="padding:3px 6px">↻</button>` : `<button class="btn sm" data-fatfile="${x.id}" style="padding:3px 8px">📎 Allega</button>`}</td>`;
     if (c.ed === "chk") return `<td style="text-align:center"><input type="checkbox" data-tcell="${id}" data-tt="chk" ${v ? "checked" : ""}></td>`;
     if (c.ed === "sel") return `<td><select data-tcell="${id}" data-tt="sel"><option value=""></option>${c.opt.map(op => `<option ${op === v ? "selected" : ""}>${esc(op)}</option>`).join("")}</select></td>`;
     if (c.ed) return `<td><input data-tcell="${id}" data-tt="${c.ed}" type="${c.ed === "date" ? "date" : c.ed === "num" ? "number" : "text"}" ${c.ed === "num" ? 'step="0.01" inputmode="decimal"' : ""} value="${esc(c.ed === "num" ? (num(x[c.k]) || "") : (x[c.k] || ""))}" class="${c.ed === "date" && !x[c.k] ? "vuota" : ""}" style="${c.m ? "text-align:right" : ""}"></td>`;
