@@ -43,6 +43,13 @@ let j = 1; for (let m = 1; m <= 11; m++) for (let k = 0; k < 5; k++) { con['a' +
   const b1 = await p.$('[data-scadok$="#0"]'); await b1.click(); await p.waitForTimeout(500);
   const dopo = await p.evaluate(() => Object.values(window.__store.contabilita).find(d => d.numero === 'R77'));
   console.log('DOPO RATA 1:', JSON.stringify({scad: dopo.scadenza, pagata: dopo.pagata, rate: dopo.rate.map(r => r.pagata)}));
+  console.log('TILE RIBA:', (await p.innerText('[data-scadf="riba"].tile')).replace(/\s+/g, ' '));
+  const c1 = await p.$('[data-ribaconf$="#1|1"]'); await c1.click(); await p.waitForTimeout(500);
+  console.log('CONFERMATA rata 2:', await p.evaluate(() => JSON.stringify(Object.values(window.__store.contabilita).find(d => d.numero === 'R77').rate.map(r => !!r.confermata))));
+  await p.click('.seg [data-scadf="riba"]'); await p.waitForTimeout(300);
+  console.log('SOLO RIBA:', (await t()).match(/🏦 RiBa \(\d+\).{0,120}/g));
+  await p.screenshot({path: '/home/claude/work/scad-riba.png', fullPage: true});
+  await p.click('.seg [data-scadf="tutto"]'); await p.waitForTimeout(200);
   await p.click('[data-consez="tabella"]'); await p.waitForTimeout(300); await p.click('[data-ttab="acquisti"]'); await p.waitForTimeout(300);
   console.log('TABELLA prima riga:', (await p.innerText('.xls tbody tr >> nth=0')).replace(/\s+/g, ' ').slice(0, 160));
   await p.click('[data-consez="acquisti"]'); await p.waitForTimeout(300); await p.screenshot({path: '/home/claude/work/acquisti-reg.png'});
