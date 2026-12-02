@@ -844,7 +844,6 @@ function formFattura(f = {}){
   openForm({ title: f.id ? "Fattura " + (f.numero || "") : "Nuova fattura", values: {...f, ...rateInValori(f)},
     intro: `<div class="banner info">Registro di fatture e incassi. La fattura elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>${f.file && f.file.url ? `<div style="margin:8px 0"><a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri il PDF della fattura</a></div>` : ""}${f.tipo === "Nota di credito" ? `<div class="banner warn">Nota di credito: gli importi sono negativi.</div>` : ""}${f.stornata ? `<div class="banner warn">Fattura stornata con nota di credito.</div>` : ""}`,
     fields: [
-      {k:"carico", label:"N. carico", def: () => nextCarico("fatture"), half:true},
       {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(undefined, v && v.clienteId), req:true},
       {k:"numero", label:"Numero", def: nextN, half:true}, {k:"data", label:"Data", type:"date", def: today, half:true, rerender:true, onChange: v => { if (v.termini && v.termini !== "Altro") v.scadenza = scadDaTermini(v.data, v.termini); pianoF(v); }},
       {k:"descrizione", label:"Descrizione"},
