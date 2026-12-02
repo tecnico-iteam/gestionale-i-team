@@ -34,6 +34,9 @@ let j = 1; for (let m = 1; m <= 11; m++) for (let k = 0; k < 5; k++) { con['a' +
   console.log('ACQUISTI:', (await t()).slice(0, 600)); await p.screenshot({path: '/home/claude/work/tabella-acq.png'});
   await p.fill('[data-tcell="contabilita|a1|rif"]', 'Cantiere prova'); await p.press('[data-tcell="contabilita|a1|rif"]', 'Enter'); await p.waitForTimeout(400);
   console.log('a1 rif:', await p.evaluate(() => window.__store.contabilita.a1.rif));
+  console.log('Opzioni tipo costo:', await p.$$eval('[data-tcell="contabilita|a1|categoria"] option', o => o.map(x => x.textContent).filter(Boolean).join(', ')));
+  await p.selectOption('[data-tcell="contabilita|a1|categoria"]', 'Commercialista'); await p.waitForTimeout(400);
+  console.log('a1 tipo costo:', await p.evaluate(() => window.__store.contabilita.a1.categoria));
   const [dl] = await Promise.all([p.waitForEvent('download', {timeout: 15000}), p.click('[data-txls]')]);
   await dl.saveAs('/home/claude/work/prova.xlsx'); console.log('FILE:', dl.suggestedFilename());
   await p.click('[data-topen="contabilita|a1"]'); await p.waitForTimeout(300); console.log('Scheda aperta:', await p.isVisible('.ov'));

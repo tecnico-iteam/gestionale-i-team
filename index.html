@@ -4440,7 +4440,7 @@ const TAB_COL = {
     {k:"termini", l:"Termini", w:120, ed:"sel", opt: TERMINI}, {k:"scadenza", l:"Scadenza", w:112, ed:"date"}, {k:"metodo", l:"Pagamento", w:120, ed:"sel", opt: METODI_PAG},
     {k:"rate", l:"Rate", w:100, v: d => rateDi(d) ? `${d.rate.filter(r => r.pagata).length}/${d.rate.length} pagate` : ""},
     {k:"pagata", l:"Pagata", w:64, ed:"chk"}, {k:"pagataIl", l:"Pagata il", w:112, ed:"date"},
-    {k:"categoria", l:"Tipo di costo", w:170, v: d => d.tipo === "DDT" ? "" : catCosto(d)}, {k:"rif", l:"Cantiere / rif.", w:150, ed:"text"}, {k:"note", l:"Note", w:180, ed:"text"}],
+    {k:"categoria", l:"Tipo di costo", w:190, ed:"sel", get opt(){ return TIPI_COSTO(); }, v: d => d.tipo === "DDT" ? "" : catCosto(d)}, {k:"rif", l:"Cantiere / rif.", w:150, ed:"text"}, {k:"note", l:"Note", w:180, ed:"text"}],
   spese: [
     {k:"data", l:"Data", w:112, ed:"date"}, {k:"categoria", l:"Tipo di spesa", w:190, ed:"sel", opt: CAT_SPESE}, {k:"descrizione", l:"Descrizione", w:220, ed:"text", apriBtn: true},
     {k:"beneficiario", l:"A chi", w:160, ed:"text"}, {k:"importo", l:"Importo", w:110, ed:"num", m:true, tot:true},
@@ -4636,10 +4636,14 @@ document.addEventListener("click", async e => {
 const CAT_COSTI = [
   ["Materiali e attrezzature", /erre\.?\s?di|doppler|sacchi|evolution clima|idrocentro|vegliolux|\brav\b|w[uü]e?rth|gerbaudo|copas|brico|zanutta|leroy|centro clima|\bibs\b|omnia frigo|tecnostyle|italia automazioni|blucart|donna|erretigi|el-ga|\bthc\b|ferrament|elma|media ?mark|absolute|cigierre|a2k|luber|comoli|rialto|resincondotte|cavit|gallina|tecnosystemi|ntg|exad/i],
   ["Subappalti e collaboratori", /negro|restagno|cogest|tf solution|magno|stillavato|t\.c\.u|ediltransport|lasi|santese|edilpregio|gugino|tartaglia|perdomi|nobile|sciascia|d\.l\. impianti|spurgo|degani|chirico|pisaturo|capece|albertin|mantella|nord impianti/i],
-  ["Furgoni e mezzi", /carrozzeria|unipol|unpol|pneu|eni ?moov|dekra|q8|tamoil|esso|autostrad|telepass|gomm/i],
+  ["Rifornimento mezzi", /eni ?moov|\bq8\b|tamoil|\besso\b|carburant|distributor|ip ?plus|agip|\bip\b/i],
+  ["Furgoni e mezzi", /carrozzeria|unipol|unpol|pneu|dekra|autostrad|telepass|gomm/i],
+  ["Commercialista", /commercialist/i],
   ["Utenze, consulenze e corsi", /wind|enel|fastweb|aruba|intesa|tinexta|studio|consulting|seromed|xenex|apave|\bidg\b|proced|tim\b|vodafone|iliad|banca|fatturazione/i],
+  ["Pasti", /(?!)/],
   ["Trasferte (vitto e alloggio)", /albergo|hotel|b&b|bar\b|ristorante|trattoria|pizzeria|sushi|caffetteria|griglia|osteria|piola|bahia|medialuna|bivio/i]
 ];
+const TIPI_COSTO = () => [...CAT_COSTI.map(c => c[0]), "Altro"];
 const catCosto = d => d.categoria || (CAT_COSTI.find(([, re]) => re.test(d.fornitore || "")) || ["Altro"])[0];
 const nomeBase = n => String(n || "—").toUpperCase().replace(/[.,]/g, " ").replace(/\b(S\s?R\s?L\s?S?|S\s?P\s?A|S\s?A\s?S|S\s?N\s?C|SOCIETA'?\s?BENEFIT)$/g, "").replace(/\b(S\s?R\s?L\s?S?|S\s?P\s?A|S\s?A\s?S|S\s?N\s?C)\b/g, "").replace(/\s+/g, " ").trim() || String(n || "—");
 const impAcq = d => (d.tipo === "Nota di credito" ? -1 : 1) * Math.abs(num(d.importo)); // IVA inclusa
