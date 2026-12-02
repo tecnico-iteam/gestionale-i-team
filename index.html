@@ -840,23 +840,41 @@ function formPreventivo(p = {}){
 function formFattura(f = {}){
   const y = new Date().getFullYear();
   const nextN = () => { const ns = S.fatture.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n)); return (ns.length ? Math.max(...ns) + 1 : 1) + "/" + y; };
-  openForm({ title: f.id ? "Fattura " + (f.numero || "") : "Nuova fattura", values: f,
+  const pianoF = v => { const n = num(v.rateN); if (n > 1) pianoRate(v.data, v.termini, n, fatTot(v)).forEach((r, i) => { v["rataS" + i] = r.scadenza; v["rataI" + i] = r.importo; }); };
+  openForm({ title: f.id ? "Fattura " + (f.numero || "") : "Nuova fattura", values: {...f, ...rateInValori(f)},
     intro: `<div class="banner info">Registro di fatture e incassi. La fattura elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>${f.file && f.file.url ? `<div style="margin:8px 0"><a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri il PDF della fattura</a></div>` : ""}${f.tipo === "Nota di credito" ? `<div class="banner warn">Nota di credito: gli importi sono negativi.</div>` : ""}${f.stornata ? `<div class="banner warn">Fattura stornata con nota di credito.</div>` : ""}`,
     fields: [
       {k:"carico", label:"N. carico", def: () => nextCarico("fatture"), half:true},
       {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(undefined, v && v.clienteId), req:true},
-      {k:"numero", label:"Numero", def: nextN, half:true}, {k:"data", label:"Data", type:"date", def: today, half:true, rerender:true, onChange: v => { if (v.termini && v.termini !== "Altro") v.scadenza = scadDaTermini(v.data, v.termini); }},
+      {k:"numero", label:"Numero", def: nextN, half:true}, {k:"data", label:"Data", type:"date", def: today, half:true, rerender:true, onChange: v => { if (v.termini && v.termini !== "Altro") v.scadenza = scadDaTermini(v.data, v.termini); pianoF(v); }},
       {k:"descrizione", label:"Descrizione"},
-      {k:"imponibile", label:"Imponibile €", type:"number", req:true, half:true},
-      {k:"iva", label:"IVA", type:"select", options:[["22","22%"],["10","10%"],["4","4%"],["0","0%"]], def:"22", half:true},
+      {k:"imponibile", label:"Imponibile €", type:"number", req:true, half:true, rerender:true, onChange: pianoF},
+      {k:"iva", label:"IVA", type:"select", options:[["22","22%"],["10","10%"],["4","4%"],["0","0%"]], def:"22", half:true, rerender:true, onChange: pianoF},
       {k:"tot", type:"info", html: v => `Totale <b>${eur(fatTot(v))}</b>`},
-      {k:"termini", label:"Termini di pagamento", type:"select", options: TERMINI, def:"30 gg", half:true, rerender:true, onChange: v => { const s2 = scadDaTermini(v.data || today(), v.termini); if (s2) v.scadenza = s2; }},
+      {k:"termini", label:"Termini di pagamento", type:"select", options: TERMINI, def:"30 gg", half:true, rerender:true, onChange: v => { const s2 = scadDaTermini(v.data || today(), v.termini); if (s2) v.scadenza = s2; const g = giorniTermini(v.termini); if (g.length > 1) v.rateN = String(g.length); pianoF(v); }},
       {k:"scadenza", label:"Scadenza pagamento", type:"date", def: () => addDays(today(), 30), half:true},
       {k:"metodo", label:"Metodo", type:"select", options: METODI_PAG, def:"Bonifico", half:true},
+      {k:"rateN", label:"Numero di rate (pagamento diviso)", type:"select", options: Array.from({length: 12}, (_, i) => [String(i + 1), i ? (i + 1) + " rate" : "Unica soluzione"]), half:true, rerender:true, onChange: pianoF},
+      ...Array.from({length: 12}, (_, i) => [
+        {k:"rataS" + i, label:`${i + 1}ª rata: scadenza`, type:"date", half:true, show: v => num(v.rateN) > 1 && i < num(v.rateN)},
+        {k:"rataI" + i, label:`${i + 1}ª rata: importo €`, type:"number", half:true, show: v => num(v.rateN) > 1 && i < num(v.rateN)}]).flat(),
+      {k:"rateInfo", type:"info", show: v => num(v.rateN) > 1, html: v => { const n = num(v.rateN), tot = Array.from({length: n}, (_, i) => num(v["rataI" + i])).reduce((a, b) => a + b, 0), diff = Math.round((fatTot(v) - tot) * 100) / 100;
+        return diff ? `<span style="color:var(--bad)">Le rate fanno ${eur(tot)}: ${diff > 0 ? "mancano" : "ci sono in più"} ${eur(Math.abs(diff))} rispetto al totale della fattura.</span>` : `Le ${n} rate fanno ${eur(tot)}, uguale al totale. Ogni rata compare da sola nello 📅 Scadenziario.`; }},
       {k:"pagata", label:"Pagata", type:"checkbox", rerender:true},
       {k:"dataPagamento", label:"Data pagamento", type:"date", show: v => v.pagata, def: ""}
     ],
-    onSave: async v => { if (v.pagata && !v.dataPagamento) v.dataPagamento = today(); await save("fatture", f.id, v); toast("Fattura salvata"); render(); },
+    onSave: async v => {
+      const n = num(v.rateN), vecchie = Array.isArray(f.rate) ? f.rate : [], tot = Math.round(fatTot(v) * 100) / 100;
+      if (n > 1) {
+        const rate = Array.from({length: n}, (_, i) => ({scadenza: v["rataS" + i] || "", importo: Math.round(num(v["rataI" + i]) * 100) / 100, pagata: !!(vecchie[i] && vecchie[i].pagata) || !!v.pagata, pagataIl: (vecchie[i] && vecchie[i].pagataIl) || (v.pagata ? v.dataPagamento || today() : "")}));
+        if (rate.some(r => !r.scadenza)) { toast("Manca la scadenza di una rata"); throw new Error("rate"); }
+        const sm = rate.reduce((a, r) => a + r.importo, 0);
+        if (Math.abs(sm - tot) > 0.01) { toast(`Le rate fanno ${eur(sm)} ma la fattura è di ${eur(tot)}: correggi gli importi`, 5000); throw new Error("rate"); }
+        const aperta = rate.find(r => !r.pagata); v.rate = rate; v.scadenza = aperta ? aperta.scadenza : rate[n - 1].scadenza; v.pagata = !aperta;
+        v.incassato = Math.round(rate.filter(r => r.pagata).reduce((a, r) => a + r.importo, 0) * 100) / 100;
+      } else if (vecchie.length > 1) { v.rate = []; v.incassato = 0; }
+      for (let i = 0; i < 12; i++) { delete v["rataS" + i]; delete v["rataI" + i]; } delete v.rateInfo; delete v.rateN; delete v.tot;
+      if (v.pagata && !v.dataPagamento) v.dataPagamento = today(); await save("fatture", f.id, v); toast("Fattura salvata"); render(); },
     onDelete: f.id ? async () => { await remove("fatture", f.id); closeModal(); render(); } : null
   });
 }
@@ -4398,35 +4416,6 @@ function vContabScad(){
   ${mesiV.length ? mesiV.map(meseBlocco).join("") : empty("Niente da incassare o da pagare. 🎉")}
   <p class="m">Divise per mese di scadenza, dal più recente al più vecchio (i mesi passati con voci ancora aperte sono segnati ⚠️ scaduto). Le scadenze arrivano dalle fatture (termini 30/60/90 giorni, anche fine mese) e dalle altre spese. Quando arriva un bonifico tocca "✓ Arrivato"; quando paghi un fornitore "✓ Pagato". Le RiBa sono a parte, con il loro totale: quando le confermi alla banca tocca "🏦 Confermata" (il filtro 🏦 RiBa le mostra da sole). ↗ apre la scheda completa.</p>`;
 }
-// Rate sulle fatture di vendita (es. 30/60/90 gg con importi diversi): fatture.rate = [{scadenza, importo, pagata, pagataIl}]
-function formRateFattura(f){
-  const tot = Math.round(fatTot(f) * 100) / 100, r0 = rateDi(f);
-  const v0 = r0 ? rateInValori(f) : (() => { const n = Math.max(2, giorniTermini(f.termini).length || 3), o = {rateN: String(n)}; pianoRate(f.data, f.termini, n, tot).forEach((r, i) => { o["rataS" + i] = r.scadenza; o["rataI" + i] = r.importo; }); return o; })();
-  const ricalcola = v => pianoRate(f.data, f.termini, num(v.rateN), tot).forEach((r, i) => { v["rataS" + i] = r.scadenza; v["rataI" + i] = r.importo; });
-  openForm({title: `Rate · Fatt. ${f.numero || ""} ${cliName(f.clienteId)}`, saveLabel: "Salva le rate", values: v0,
-    intro: `<p class="m" style="margin-top:-6px">Totale fattura <b>${eur(tot)}</b>${f.termini ? ` · termini ${esc(f.termini)}` : ""}. Metti scadenza e importo di ogni rata: la somma deve fare il totale. Con "Unica soluzione" le rate si tolgono.</p>`,
-    fields: [
-      {k:"rateN", label:"Numero di rate", type:"select", rerender:true, options: Array.from({length: 12}, (_, i) => [String(i + 1), i ? (i + 1) + " rate" : "Unica soluzione"]), onChange: ricalcola},
-      ...Array.from({length: 12}, (_, i) => [
-        {k:"rataS" + i, label:`${i + 1}ª rata: scadenza`, type:"date", half:true, show: v => num(v.rateN) > 1 && i < num(v.rateN)},
-        {k:"rataI" + i, label:`${i + 1}ª rata: importo €`, type:"number", half:true, show: v => num(v.rateN) > 1 && i < num(v.rateN)}]).flat(),
-      {k:"rateInfo", type:"info", show: v => num(v.rateN) > 1, html: v => { const n = num(v.rateN), s = Array.from({length: n}, (_, i) => num(v["rataI" + i])).reduce((a, b) => a + b, 0), d = Math.round((tot - s) * 100) / 100;
-        return d ? `⚠️ Le rate fanno <b>${eur(s)}</b>: ${d > 0 ? "mancano" : "ci sono in più"} <b>${eur(Math.abs(d))}</b>` : `✓ Le rate fanno ${eur(s)}, come la fattura`; }}
-    ],
-    onSave: async v => {
-      const n = num(v.rateN), vecchie = r0 || [];
-      if (n <= 1) { await patch("fatture", f.id, {rate: []}); toast("Rate tolte: pagamento in unica soluzione"); render(); return; }
-      const rate = Array.from({length: n}, (_, i) => ({scadenza: v["rataS" + i] || "", importo: Math.round(num(v["rataI" + i]) * 100) / 100, pagata: !!(vecchie[i] && vecchie[i].pagata) || !!f.pagata, pagataIl: (vecchie[i] && vecchie[i].pagataIl) || (f.pagata ? f.dataPagamento || today() : "")}));
-      if (rate.some(r => !r.scadenza)) { toast("Manca la scadenza di una rata"); throw new Error("rate"); }
-      const s = rate.reduce((a, r) => a + r.importo, 0);
-      if (Math.abs(s - tot) > 0.01) { toast(`Le rate fanno ${eur(s)} ma la fattura è di ${eur(tot)}: correggi gli importi`, 5000); throw new Error("rate"); }
-      const aperta = rate.find(r => !r.pagata), inc = rate.filter(r => r.pagata).reduce((a, r) => a + r.importo, 0);
-      await patch("fatture", f.id, {rate, scadenza: aperta ? aperta.scadenza : rate[n - 1].scadenza, pagata: !aperta, incassato: Math.round(inc * 100) / 100, ...(aperta ? {} : {dataPagamento: f.dataPagamento || today()})});
-      toast(`📆 ${n} rate salvate`); render();
-    }
-  });
-}
-document.addEventListener("click", e => { const el = e.target.closest("[data-fatrate]"); if (!el || e.target.closest(".ov") || !puoContab()) return; const f = byId("fatture", el.dataset.fatrate); if (f) formRateFattura(f); });
 async function segnaFattoScad(col, id){
   if (id.includes("#")) { const [did, i] = id.split("#"), d = byId(col, did); if (!d || !rateDi(d)) return;
     const rate = d.rate.map((r, k) => k === +i ? {...r, pagata: true, pagataIl: today()} : r), aperta = rate.find(r => !r.pagata);
@@ -4477,7 +4466,7 @@ const TAB_COL = {
     {k:"tipo", l:"Tipo", w:110, v: f => f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : "Fattura"},
     {k:"imponibile", l:"Imponibile", w:105, ed:"num", m:true, tot:true}, {k:"iva", l:"IVA %", w:62, v: f => num(f.iva ?? 22), n:true},
     {k:"ivaE", l:"IVA €", w:90, v: f => fatTot(f) - num(f.imponibile), m:true, tot:true}, {k:"totale", l:"Totale", w:105, v: fatTot, m:true, tot:true},
-    {k:"termini", l:"Termini", w:120, ed:"sel", opt: TERMINI}, {k:"scadenza", l:"Scadenza", w:112, ed:"date"}, {k:"rate", l:"Rate", w:130, rateBtn: true, v: f => rateDi(f) ? `${f.rate.length} rate · ${f.rate.filter(r => r.pagata).length} incassate` : ""}, {k:"metodo", l:"Pagamento", w:120, ed:"sel", opt: METODI_PAG},
+    {k:"termini", l:"Termini", w:120, ed:"sel", opt: TERMINI}, {k:"scadenza", l:"Scadenza", w:112, ed:"date"}, {k:"rate", l:"Rate", w:100, v: f => rateDi(f) ? `${f.rate.filter(r => r.pagata).length}/${f.rate.length} incassate` : ""}, {k:"metodo", l:"Pagamento", w:120, ed:"sel", opt: METODI_PAG},
     {k:"pagata", l:"Pagata", w:64, ed:"chk"}, {k:"dataPagamento", l:"Pagata il", w:112, ed:"date"},
     {k:"residuo", l:"Da incassare", w:105, v: f => daIncassare(f) ? residuo(f) : 0, m:true, tot:true}],
   acquisti: [
@@ -4508,7 +4497,6 @@ function vContabTabella(){
   const cella = (c, x) => {
     const v = tabVal(c, x), id = `${col}|${x.id}|${c.k}`;
     if (c.apriBtn) return `<td style="position:relative"><input data-tcell="${id}" data-tt="text" value="${esc(x[c.k] || "")}" style="padding-right:22px"><span data-topen="${col}|${x.id}" title="Apri la scheda" style="position:absolute;right:4px;top:7px;cursor:pointer;color:#4b2fc9;font-weight:800">↗</span></td>`;
-    if (c.rateBtn) return `<td><button class="btn sm" data-fatrate="${x.id}" title="${rateDi(x) ? esc(x.rate.map((r, i) => `${i + 1}ª ${fd(r.scadenza)}: ${eur(r.importo)}${r.pagata ? " ✓" : ""}`).join("\n")) : "Dividi in più scadenze"}" style="padding:3px 8px;white-space:nowrap">${v ? "📆 " + esc(v) : "➕ Rate"}</button></td>`;
     if (c.ed === "chk") return `<td style="text-align:center"><input type="checkbox" data-tcell="${id}" data-tt="chk" ${v ? "checked" : ""}></td>`;
     if (c.ed === "sel") return `<td><select data-tcell="${id}" data-tt="sel"><option value=""></option>${c.opt.map(op => `<option ${op === v ? "selected" : ""}>${esc(op)}</option>`).join("")}</select></td>`;
     if (c.ed) return `<td><input data-tcell="${id}" data-tt="${c.ed}" type="${c.ed === "date" ? "date" : c.ed === "num" ? "number" : "text"}" ${c.ed === "num" ? 'step="0.01" inputmode="decimal"' : ""} value="${esc(c.ed === "num" ? (num(x[c.k]) || "") : (x[c.k] || ""))}" class="${c.ed === "date" && !x[c.k] ? "vuota" : ""}" style="${c.m ? "text-align:right" : ""}"></td>`;

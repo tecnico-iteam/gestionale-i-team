@@ -1,4 +1,4 @@
-// Prova: rate con importi diversi su una fattura di vendita (Tabella → Vendite) e scadenziario. Dati finti.
+// Prova: rate con importi diversi nel modulo della fattura di vendita (come gli acquisti), Tabella e scadenziario. Dati finti.
 const {chromium} = require('playwright');
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -17,15 +17,18 @@ const {chromium} = require('playwright');
   await p.click('[data-tab="altro"]').catch(() => {}); await p.waitForTimeout(200);
   await p.click('[data-altro="contab"]').catch(() => {}); await p.waitForTimeout(200);
   await p.click('[data-consez="tabella"]').catch(() => {}); await p.waitForTimeout(300);
-  await p.click('[data-fatrate="f1"]'); await p.waitForTimeout(300);
+  await p.click('[data-topen="fatture|f1"]'); await p.waitForTimeout(300);
+  console.log('Rate proposte dai termini:', await p.inputValue('.ov [data-k="rateN"]').catch(() => '?'));
+  await p.selectOption('.ov [data-k="termini"]', '30/60/90 gg FM'); await p.waitForTimeout(200);
+  console.log('Dopo aver scelto 30/60/90:', await p.inputValue('.ov [data-k="rateN"]'));
   console.log('Piano proposto:', await p.$$eval('.ov input[type=date], .ov input[type=number]', l => l.filter(x => x.offsetParent).map(x => x.value).join(' ')));
   await p.fill('.ov [data-k="rataI0"]', '600'); await p.fill('.ov [data-k="rataI1"]', '400'); await p.fill('.ov [data-k="rataI2"]', '220'); await p.waitForTimeout(100);
   await p.click('.ov [data-k="rataS0"]'); await p.waitForTimeout(200);
 
   await p.screenshot({path: '/tmp/rate-form.png'});
-  await p.click('.ov .btn.pri'); await p.waitForTimeout(500);
+  await p.click('.ov .btn.pri'); await p.waitForTimeout(500); await p.evaluate(() => document.querySelectorAll('.ov').forEach(o => o.remove()));
   console.log('Salvata:', await p.evaluate(() => JSON.stringify(window.__store.fatture.f1.rate.map(r => r.scadenza + ' ' + r.importo)) + ' scad=' + window.__store.fatture.f1.scadenza));
-  console.log('Cella:', await p.innerText('[data-fatrate="f1"]'));
+  console.log('Riga tabella:', (await p.innerText('.xls tbody tr >> nth=0')).replace(/\s+/g, ' ').match(/\d\/\d incassate/)?.[0]);
   await p.click('[data-consez="scad"]'); await p.waitForTimeout(400);
   const tx = (await p.innerText('main, body')).replace(/\s+/g, ' ');
   console.log('Scadenziario:', tx.match(/Fatt\. 50\/2026 · rata \d\/3/g), tx.match(/Da incassare [\d.,]+ €/)?.[0]);
