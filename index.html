@@ -840,6 +840,20 @@ function formPreventivo(p = {}){
 function formFattura(f = {}){
   const y = new Date().getFullYear();
   const nextN = () => { const ns = S.fatture.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n)); return (ns.length ? Math.max(...ns) + 1 : 1) + "/" + y; };
+  let nuovoFile = null; const fileOra = () => nuovoFile || (f.file && f.file.url ? f.file : null);
+  const fileHtml = () => { const fl = fileOra(); return fl ? `<a href="${esc(fl.url)}" target="_blank" rel="noopener">📎 ${esc(fl.nome || "Apri il file")}</a>` : `<span class="m">nessun file allegato</span>`; };
+  window.__fatFileForm = () => {
+    if (!assetsNS) { toast("Il caricamento dei file non è attivo: controlla la connessione", 4000); return; }
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,image/*";
+    inp.onchange = async () => { const file = inp.files && inp.files[0]; if (!file) return; toast("Carico il file…", 60000);
+      try { const type = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
+        const up = await assetsNS.upload(new Blob([await file.arrayBuffer()], {type}), {type, cartella: "contabilita"});
+        nuovoFile = {id: up.id, url: up.url, path: up.path || "", nome: file.name, tipo: type};
+        const lab = document.getElementById("fatFileLab"); if (lab) lab.innerHTML = fileHtml();
+        const bt = document.querySelector("[data-fatfileform]"); if (bt) bt.textContent = "↻ Cambia file";
+        clearToasts(); toast("📎 File pronto: viene salvato con la fattura", 3000);
+      } catch(e) { clearToasts(); toast("Caricamento non riuscito, riprova", 4000); } };
+    inp.click(); };
   const pianoF = v => { const n = num(v.rateN); if (n > 1) pianoRate(v.data, v.termini, n, fatTot(v)).forEach((r, i) => { v["rataS" + i] = r.scadenza; v["rataI" + i] = r.importo; }); };
   openForm({ title: f.id ? "Fattura " + (f.numero || "") : "Nuova fattura", values: {...f, ...rateInValori(f)},
     intro: `<div class="banner info">Registro di fatture e incassi. La fattura elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>${f.file && f.file.url ? `<div style="margin:8px 0"><a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri il PDF della fattura</a></div>` : ""}${f.tipo === "Nota di credito" ? `<div class="banner warn">Nota di credito: gli importi sono negativi.</div>` : ""}${f.stornata ? `<div class="banner warn">Fattura stornata con nota di credito.</div>` : ""}`,
@@ -860,7 +874,8 @@ function formFattura(f = {}){
       {k:"rateInfo", type:"info", show: v => num(v.rateN) > 1, html: v => { const n = num(v.rateN), tot = Array.from({length: n}, (_, i) => num(v["rataI" + i])).reduce((a, b) => a + b, 0), diff = Math.round((fatTot(v) - tot) * 100) / 100;
         return diff ? `<span style="color:var(--bad)">Le rate fanno ${eur(tot)}: ${diff > 0 ? "mancano" : "ci sono in più"} ${eur(Math.abs(diff))} rispetto al totale della fattura.</span>` : `Le ${n} rate fanno ${eur(tot)}, uguale al totale. Ogni rata compare da sola nello 📅 Scadenziario.`; }},
       {k:"pagata", label:"Pagata", type:"checkbox", rerender:true},
-      {k:"dataPagamento", label:"Data pagamento", type:"date", show: v => v.pagata, def: ""}
+      {k:"dataPagamento", label:"Data pagamento", type:"date", show: v => v.pagata, def: ""},
+      {k:"allegato", type:"info", html: () => `<div class="row wrap" style="gap:8px;align-items:center"><b>Fattura PDF:</b><span id="fatFileLab" style="flex:1;min-width:0">${fileHtml()}</span><button type="button" class="btn sm" data-fatfileform onmousedown="event.preventDefault()" onclick="window.__fatFileForm && window.__fatFileForm()">${fileOra() ? "↻ Cambia file" : "📎 Allega PDF o foto"}</button></div>`}
     ],
     onSave: async v => {
       const n = num(v.rateN), vecchie = Array.isArray(f.rate) ? f.rate : [], tot = Math.round(fatTot(v) * 100) / 100;
@@ -872,7 +887,8 @@ function formFattura(f = {}){
         const aperta = rate.find(r => !r.pagata); v.rate = rate; v.scadenza = aperta ? aperta.scadenza : rate[n - 1].scadenza; v.pagata = !aperta;
         v.incassato = Math.round(rate.filter(r => r.pagata).reduce((a, r) => a + r.importo, 0) * 100) / 100;
       } else if (vecchie.length > 1) { v.rate = []; v.incassato = 0; }
-      for (let i = 0; i < 12; i++) { delete v["rataS" + i]; delete v["rataI" + i]; } delete v.rateInfo; delete v.rateN; delete v.tot;
+      for (let i = 0; i < 12; i++) { delete v["rataS" + i]; delete v["rataI" + i]; } delete v.rateInfo; delete v.rateN; delete v.tot; delete v.allegato;
+      if (nuovoFile) v.file = nuovoFile;
       if (v.pagata && !v.dataPagamento) v.dataPagamento = today(); await save("fatture", f.id, v); toast("Fattura salvata"); render(); },
     onDelete: f.id ? async () => { await remove("fatture", f.id); closeModal(); render(); } : null
   });
