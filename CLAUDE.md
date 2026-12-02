@@ -80,6 +80,10 @@ in italiano semplice, senza gergo tecnico.
 - ✉️ Lettere e comunicazioni (tab Gestione `lettere`, `vLettere()`, ufficio, regole `office()`): `comunicazioni/{id}` = {numero (N/anno, `numLettera()`), data, luogo,
   clienteId, destinatario (righe), oggetto, apertura, testo, saluti, firma, allegati}; `formLettera()` con modelli `MODELLI_LETTERA()`, `detLettera()`,
   `letteraPdf(l, anteprima)` con la stessa carta intestata dei preventivi (`cartaIntestata(doc, W, M, y)`, usata anche da `prevPdf`). Prova `test/prova-lettere.js`.
+- 🩺 Impegni personali (`impegni/{id}` = {tecnico, uid, tipo `TIPI_IMPEGNO`, data, giornata, ora, oraFine, descrizione, permesso, da}): `formImpegno()`, `caricaImpegni()`,
+  `impegniDi(d, tec)`, `impCard`/`impChip`, persone da `dipendenti()` (tecnici + postazioni). Nel Calendario, `giornoPopup`, `settimanaTec` e pagina del tecnico;
+  avviso in `formIntervento` (`impInfoTec`). Con `permesso` crea `oreLibere/imp-{id}` (Permesso, ore = durata). Regole: ufficio tutto, il dipendente i suoi (`mieOre`),
+  anche cancellare; in `NO_REGISTRO`. Prova `test/prova-impegni.js`.
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
   "Calendario pubblico" iCloud in `calendariFeed/impostazioni.icloudUrl`; `scripts/calendari.js` (workflow avvisi, ogni 10 min)

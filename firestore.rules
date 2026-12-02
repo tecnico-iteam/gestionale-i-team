@@ -73,6 +73,13 @@ service cloud.firestore {
       allow update: if office() || (active() && mieOre(resource.data) && request.resource.data.uid == resource.data.uid);
       allow delete: if office();
     }
+    // Impegni personali (visite, appuntamenti…): l'ufficio vede e gestisce tutti; il dipendente vede, segna, modifica e cancella i suoi
+    match /impegni/{id} {
+      allow read: if office() || (active() && mieOre(resource.data));
+      allow create: if office() || (active() && request.resource.data.uid == request.auth.uid);
+      allow update: if office() || (active() && mieOre(resource.data) && request.resource.data.uid == resource.data.uid && request.resource.data.tecnico == resource.data.tecnico);
+      allow delete: if office() || (active() && mieOre(resource.data));
+    }
     // Trasferimento dal calendario dell'iPhone: solo il titolare
     match /calendariFeed/{id} { allow read, write: if owner(); }
     match /eventiCal/{id} { allow read, write: if owner(); }
@@ -118,8 +125,8 @@ service cloud.firestore {
     // Tutti gli altri dati (clienti, impianti, interventi, magazzino, dico, commesse, …):
     // gli attivi leggono, creano e modificano; ELIMINA solo l'ufficio (va nel cestino)
     match /{col}/{id} {
-      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
-      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
     }
   }
 }

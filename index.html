@@ -146,6 +146,8 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute)
 .cal .d.sel{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri-2)}
 .cal .dn{font-size:12px;font-weight:650;align-self:flex-start}
 .cal .ev{font-size:10.5px;line-height:1.25;border-radius:4px;padding:1px 4px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .ev.imp{background:#fff;border:1.5px dashed;font-weight:700}
+.card.imp{border-left-width:5px;border-left-style:dashed;background:repeating-linear-gradient(135deg,transparent 0 10px,rgba(108,76,241,.05) 10px 20px)}
 .cal .more{font-size:10px;color:var(--mute)}
 .cal .mn{font-size:10px;color:var(--warn)}
 @media(min-width:700px){.cal .d{min-height:92px}}
@@ -304,7 +306,7 @@ const NAV = [
 ];
 
 // ---------- stato ----------
-const S = Object.fromEntries(COLS.map(c => [c, []])); S.contabilita = []; S.fgasOps = []; S.detrazioni = []; S.oreLibere = []; S.giornate = []; S.presenze = []; S.spese = []; S.mezzi = []; S.attrezzature = []; S.crediti = []; S.eventiCal = []; S.calCfg = {};
+const S = Object.fromEntries(COLS.map(c => [c, []])); S.contabilita = []; S.fgasOps = []; S.detrazioni = []; S.oreLibere = []; S.giornate = []; S.presenze = []; S.spese = []; S.mezzi = []; S.attrezzature = []; S.crediti = []; S.eventiCal = []; S.impegni = []; S.calCfg = {};
 if (window.__store) window.__S = S;   // solo nei test (finto database)
 const DEFAULT_MANODOPERA = ["Installazione monosplit (fino a 3 m di linee)","Installazione dual split","Installazione trial split","Metro aggiuntivo linee frigorifere","Staffa per unità esterna","Pompa scarico condensa","Canalina (al metro)","Carotaggio muro","Linea elettrica dedicata","Smontaggio e smaltimento vecchio impianto","Dichiarazione di conformità e pratiche F-gas"].map(d => ({descrizione: d, prezzo: 0}));
 let CFG = {postazioni: ["Tommy", "Irene", "Alessandro"], titolare: "Carone Tommaso", respAB: "Carone Tommaso", respCE: "Sasso Francesco", fgas: "FGAS-A18879", cciaa: "Torino", rea: "TO-1331174", alboArt: "", abilitazioni: ["a) elettrici", "b) radiotelevisivi ed elettronici", "c) riscaldamento e climatizzazione", "e) gas"], tecnici: [], lavori: DEFAULT_LAVORI.slice(), scontoAcquisto: 0, scontoCliente: 0, costoOra: 45, costoGiornata: 300, manodopera: DEFAULT_MANODOPERA.map(x => ({...x}))};
@@ -371,7 +373,7 @@ function toast(msg, ms = 2600){
 
 // ---------- database ----------
 // Registro delle modifiche (registro/{id}, solo aggiunte) e cestino (cestino/{id}: copia di ciò che si elimina, l'ufficio la ripristina)
-const NO_REGISTRO = ["listino", "promemoriaClienti", "scansioni", "eventiCal", "registro", "cestino"];
+const NO_REGISTRO = ["impegni", "listino", "promemoriaClienti", "scansioni", "eventiCal", "registro", "cestino"];
 const chiRegistro = () => (mioAccount() || {}).nome || (ui.modo === "ufficio" ? (ui.uff || "Ufficio") : ui.modo === "comm" ? ui.comm : ui.tecnico) || "";
 const titoloDoc = (col, d) => { d = d || {}; const c = d.clienteId ? cliName(d.clienteId) : ""; return String(d.numero ? "N. " + d.numero + (c ? " · " + c : "") : d.nome || d.fornitore || d.chi || d.descrizione || d.codice || d.titolo || d.oggetto || (c ? c + (d.data ? " · " + fd(d.data) : "") : "") || "").slice(0, 120); };
 const normCampo = v => v === undefined || v === null || v === "" || v === false || (Array.isArray(v) && !v.length) ? "" : JSON.stringify(v);
@@ -479,7 +481,7 @@ async function initDb(){
   if (puoContab()) db.collection("spese").onSnapshot(snap => { S.spese = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {});
   if (puoContab()) db.collection("crediti").onSnapshot(snap => { S.crediti = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {});
   if (sonoTitolare()) { db.collection("eventiCal").onSnapshot(snap => { S.eventiCal = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}); db.collection("calendariFeed").doc("impostazioni").onSnapshot(sn => { S.calCfg = sn.exists ? sn.data() : {}; render(); }, () => {}); }
-  caricaOreLibere().then(caricaGiornate);
+  caricaOreLibere().then(() => { try { caricaGiornate(); } catch(e){} caricaImpegni(); });
   if (uffVero()) ["fgasOps", "detrazioni", "mezzi", "attrezzature"].forEach(c => db.collection(c).onSnapshot(snap => { S[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   Object.keys(RISERVATI).filter(c => MIE.includes(c) && vedeRis(c)).forEach(c => db.collection(RISERVATI[c].col).onSnapshot(snap => { RIS[c] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); unisci(c); render(); }, () => {}));
   MIE.forEach(c => {
@@ -730,7 +732,8 @@ function formIntervento(x = {}, dopo){
       {k:"riepCant", type:"info", show: v => !!v.cantiere, html: v => { const x = {...v, cantiere: true}; if (!isCant(x)) return "Scegli la <b>durata</b> o la <b>data di fine</b> del cantiere."; const g = giorniInt(x); return `🏗️ Dal <b>${esc(fdl(x.data))}</b> al <b>${esc(fdl(x.dataFine))}</b> · <b>${g.length} giorni</b> di lavoro · ${esc(x.oraDa || "08:00")}–${esc(x.oraFine || "17:00")}${x.ora && x.ora !== (x.oraDa || "08:00") ? ` (il primo giorno dalle ${esc(x.ora)})` : ""}`; }},
       {k:"tipo", label:"Tipo", type:"select", options:TIPI_INT, def:"Manutenzione", half:true},
       {k:"tecnico", label:"Tecnico", type:"select", options:() => [["", "— Da assegnare —"], ...tecnici()], half:true, rerender:true},
-      {k:"tecnico2", label:"Secondo tecnico (facoltativo)", type:"select", options: v => [["", "— Nessuno —"], ...tecnici().filter(t => !sameTec(t, v.tecnico))], half:true, show: v => !!v.tecnico},
+      {k:"tecnico2", label:"Secondo tecnico (facoltativo)", type:"select", options: v => [["", "— Nessuno —"], ...tecnici().filter(t => !sameTec(t, v.tecnico))], half:true, rerender:true, show: v => !!v.tecnico},
+      {k:"impInfoTec", type:"info", show: v => !!v.data && [v.tecnico, v.tecnico2].some(t => t && impegniDi(v.data, t).length), html: v => "⚠️ " + [v.tecnico, v.tecnico2].filter(Boolean).flatMap(t => impegniDi(v.data, t).map(e => `<b>${esc(primoNome(t))}</b> ha un impegno personale: ${icoImp(e.tipo)} ${esc(e.tipo)} (${esc(oraImp(e))})`)).join("<br>")},
       {k:"descrizione", label:"Cosa c'è da fare", type:"textarea", ph:"Richiesta del cliente, problema segnalato…"},
       {k:"materialiPrevisti", label:"Materiale da portare (il tecnico lo vede la sera prima)", type:"rows", addLabel:"Aggiungi materiale", newRow: () => ({articoloId:"", descrizione:"", qta:1}),
         cols:[{k:"articoloId", type:"select", options: magOpts, w:3}, {k:"descrizione", label:"Descrizione (se altro)", w:2}, {k:"qta", label:"Q.tà", type:"number", w:1}]},
@@ -740,7 +743,7 @@ function formIntervento(x = {}, dopo){
     onSave: async v => {
       if (v.impiantoId === "__nuovo") { // impianto nuovo creato insieme all'appuntamento (gli altri dati si completano dalla scheda impianto)
         v.impiantoId = await save("impianti", null, {clienteId: v.clienteId, tipo: v.nImpTipo || "Split", ubicazione: (v.nImpUbic || "").trim(), marca: (v.nImpMarca || "").trim(), modello: (v.nImpModello || "").trim()}) || ""; }
-      ["nImpTipo", "nImpUbic", "nImpMarca", "nImpModello", "impInfo"].forEach(k => delete v[k]);
+      ["nImpTipo", "nImpUbic", "nImpMarca", "nImpModello", "impInfo", "impInfoTec"].forEach(k => delete v[k]);
       if (v.cantiere && !isCant(v)) { toast("Metti la durata o una data di fine dopo la data di inizio"); throw new Error("fine"); }
       if (!v.cantiere) { v.dataFine = ""; v.durataGg = ""; } else v.durataGg = giorniInt(v).length;
       if (!v.tecnico || sameTec(v.tecnico2, v.tecnico)) v.tecnico2 = ""; v.materialiPrevisti = (v.materialiPrevisti || []).filter(m => m.articoloId || (m.descrizione || "").trim()); await save("interventi", x.id, v); if (x.id) closeModal(); if (dopo) await dopo(); toast("Appuntamento salvato"); render(); },
@@ -1783,7 +1786,7 @@ const GUIDA = [
   {per: "u", t: "🏠 Pagina Oggi", h: `<p>È il riepilogo della giornata: interventi di oggi, rapportini dei tecnici da verificare, manutenzioni in scadenza, fatture scadute e da incassare, articoli sotto scorta.</p><p>In <b>Da non dimenticare</b> trovi anche le scadenze di contratti, controlli perdite F-gas, comunicazioni alla Banca Dati F-gas, comunicazioni ENEA e rapporti di efficienza: toccale per aprirle.</p><p>Nella parte <b>Promemoria ai clienti</b> trovi gli appuntamenti di domani: con un tocco su <b>💬</b> mandi il WhatsApp al cliente (gratis).</p>`},
   {per: "u", t: "➕ Nuovo appuntamento", h: `<p>Tocca <b>+ Intervento</b> (in basso a destra) e compila: cliente, impianto, data e ora, tipo di lavoro, tecnico ed eventuale <b>secondo tecnico</b>, cosa c'è da fare e il <b>materiale da portare</b> (il tecnico lo vede la sera prima).</p><p>La spunta <b>⚠️ promemoria</b> decide se il cliente riceve l'avviso il giorno prima. Per cambiare un appuntamento aprilo e tocca <b>✏️ Modifica appuntamento</b>. Il tecnico riceve da solo la notifica di appuntamento nuovo o spostato.</p>`},
   {per: "u", t: "🏗️ Cantieri di più giorni", h: `<p>Nel nuovo appuntamento metti la spunta <b>Cantiere di più giorni</b>. Poi scrivi la <b>durata in giorni di lavoro</b> (la data di fine si calcola da sola) oppure scegli direttamente la <b>data di fine</b>.</p><p>L'orario è già impostato <b>dalle 8 alle 17</b> e si può cambiare. Scegli anche i giorni di lavoro: lunedì–venerdì, lunedì–sabato o tutti i giorni. Il cantiere resta segnato in calendario e nella pagina Oggi per <b>ogni giorno</b>, con la scritta "giorno 3 di 15".</p>`},
-  {per: "u", t: "📅 Calendario", h: `<p>Due viste: <b>Mese</b> e <b>Settimana</b>. Con ‹ e › cambi periodo, con <b>Oggi</b> torni alla data di oggi. La tendina in alto mostra un solo tecnico oppure i lavori <b>da assegnare</b>.</p><p><b>Tocca un giorno</b> nella vista Mese: si apre una finestra con tutti gli appuntamenti di quel giorno. Tocca un appuntamento per aprirlo, oppure <b>+ Nuovo intervento</b> per crearne uno in quella data.</p><p>Ogni tecnico ha il suo colore (legenda in fondo). Nella vista settimana il <b>+</b> accanto al giorno crea un appuntamento in quella data. I 🔧 segnano le manutenzioni in scadenza: il tasto <b>Programma</b> crea subito l'appuntamento.</p>`},
+  {per: "u", t: "📅 Calendario", h: `<p>Due viste: <b>Mese</b> e <b>Settimana</b>. Con ‹ e › cambi periodo, con <b>Oggi</b> torni alla data di oggi. La tendina in alto mostra un solo tecnico oppure i lavori <b>da assegnare</b>.</p><p><b>Tocca un giorno</b> nella vista Mese: si apre una finestra con tutti gli appuntamenti di quel giorno. Tocca un appuntamento per aprirlo, oppure <b>+ Nuovo intervento</b> per crearne uno in quella data.</p><p>Ogni tecnico ha il suo colore (legenda in fondo). Nella vista settimana il <b>+</b> accanto al giorno crea un appuntamento in quella data. I 🔧 segnano le manutenzioni in scadenza: il tasto <b>Programma</b> crea subito l'appuntamento.</p><p><b>🩺 + Impegno personale</b>: segni una visita, un appuntamento o un altro impegno privato di un dipendente (tecnici o ufficio), a ore o per tutto il giorno. Compare nel calendario con il bordo tratteggiato, e se metti quel tecnico su un intervento lo stesso giorno il gestionale ti avvisa. Con la spunta <b>Conta come permesso</b> finisce anche nelle ore come permesso. Anche i tecnici possono segnare i loro dal telefono (tasto <b>🩺 + Impegno</b> sotto la settimana): vedono solo i propri.</p>`},
   {per: "u", t: "📱 Trasferire gli appuntamenti dall'iPhone", h: `<p>Solo per il titolare. In <b>Calendario</b> tocca <b>📱 Trasferisci i miei appuntamenti dall'iPhone</b>.</p><ol><li>Sull'iPhone apri <b>Calendario</b> → <b>Calendari</b> → <b>ⓘ</b> accanto al calendario del lavoro → attiva <b>Calendario pubblico</b> → <b>Condividi link…</b> → <b>Copia</b>.</li><li>Incolla il link nel gestionale e tocca <b>Salva</b>: entro 10 minuti arrivano gli appuntamenti da oggi in avanti.</li><li>Per ognuno tocca <b>➜ Trasferisci</b> (si apre l'intervento già compilato: scegli il cliente e salva) oppure <b>Salta</b>.</li><li>Alla fine tocca <b>✓ Ho finito</b> e sull'iPhone spegni <b>Calendario pubblico</b>.</li></ol>`},
   {per: "u", t: "🔧 Interventi e rapportini", h: `<p>Filtri: <b>Oggi</b>, <b>Prossimi</b>, <b>Da verificare</b> (rapportini appena arrivati), <b>Non chiusi</b>, <b>Completati</b>, <b>Tutti</b> e <b>Ore tecnici</b> (ore lavorate del mese, esportabili in Excel).</p><p>Quando un tecnico invia il rapportino lo vedi in tempo reale, con ore, materiali, foto e firma. Controllalo e tocca <b>Segna verificato</b>. Poi puoi <b>Creare la fattura</b>, mandare la <b>📄 Copia al cliente</b> o preparare la <b>📑 DiCo</b>. Puoi vedere anche dove il tecnico ha iniziato e finito il lavoro.</p>`},
   {per: "u", t: "👥 Clienti, impianti e commesse", h: `<p>Nella scheda cliente trovi dati, impianti, storico interventi, preventivi e fatture. Ogni <b>impianto</b> ha i suoi dati (marca, matricola, gas, carica) e la prossima manutenzione, e puoi stampare un'<b>etichetta QR</b> da attaccare alla macchina.</p><p>Nella rubrica i colleghi vedono solo i clienti con lavori, preventivi o fatture dell'<b>ultimo anno</b>. Gli altri, segnati con 📁, li vedono solo Tommy e Irene.</p><p>Nelle <b>commesse</b> carichi documenti e planimetrie del cliente: scegli tu quali vedono i tecnici, che possono anche aggiungere note.</p>`},
@@ -2065,6 +2068,69 @@ document.addEventListener("click", e => {
   if (el.dataset.orelibnew !== undefined) return formOreLibere({tecnico: el.dataset.orelibnew || ""}, ui.modo === "tecnico" ? ui.tecnico : "");
   const x = (S.oreLibere || []).find(o => o.id === el.dataset.orelib); if (x) formOreLibere(x, ui.modo === "tecnico" ? ui.tecnico : "");
 });
+// ---- 🗓️ Impegni personali dei dipendenti (visite, appuntamenti privati…) nel calendario ----
+// impegni/{id} = {tecnico (nome del dipendente), uid, tipo (TIPI_IMPEGNO), data, giornata, ora, oraFine, descrizione, permesso (conta come permesso nelle ore), da}
+// Con "permesso" crea anche oreLibere/imp-{id} (tipo Permesso, ore = durata). L'ufficio vede e gestisce tutti; ognuno vede, segna e cancella i suoi.
+const TIPI_IMPEGNO = [["Visita medica", "🩺"], ["Appuntamento", "🤝"], ["Commissione", "🏛️"], ["Famiglia", "👨‍👩‍👧"], ["Altro", "📌"]];
+const icoImp = t => (TIPI_IMPEGNO.find(x => x[0] === t) || TIPI_IMPEGNO[4])[1];
+// tutti i dipendenti: tecnici + chi sta in ufficio (postazioni), senza doppioni (Tommy = Tommaso)
+const dipendenti = () => { const l = tecnici().slice(), k = n => primoNome(n).toLowerCase().slice(0, 4);
+  (CFG.postazioni || []).forEach(p => { if (p && !l.some(t => sameTec(t, p) || k(t) === k(p))) l.push(p); }); return l; };
+const durImp = e => { if (e.giornata || !e.ora || !e.oraFine) return ORE_GIORNO; const [a, b] = [e.ora, e.oraFine].map(h => { const [x, y] = h.split(":").map(Number); return x * 60 + (y || 0); }); return Math.max(0, b - a); };
+const oraImp = e => e.giornata || !e.ora ? "tutto il giorno" : e.ora + (e.oraFine ? "–" + e.oraFine : "");
+const impegniDi = (d, tec) => (S.impegni || []).filter(e => e.data === d && (!tec || (tec !== "-" && sameTec(e.tecnico, tec)))).sort((a, b) => (a.giornata ? "00" : a.ora || "00").localeCompare(b.giornata ? "00" : b.ora || "00"));
+const impCard = (e, noNome) => `<div class="card tap imp" data-imp-p="${e.id}" style="border-left-color:${tecColor(e.tecnico)}"><div class="row"><span class="t">${icoImp(e.tipo)} ${noNome ? esc(e.tipo || "Impegno personale") : esc(e.tecnico || "") + " · " + esc(e.tipo || "Impegno personale")}</span><span class="sp"></span><span class="chip">${esc(oraImp(e))}</span></div>${e.descrizione ? `<div class="m">${esc(e.descrizione)}</div>` : ""}${e.permesso ? `<div class="m">🕐 Conta come permesso nelle ore</div>` : ""}</div>`;
+const impChip = e => `<span class="ev imp" style="border-color:${tecColor(e.tecnico)};color:${tecColor(e.tecnico)}">${icoImp(e.tipo)} ${esc(primoNome(e.tecnico || ""))}</span>`;
+function formImpegno(e = {}, tecFisso){
+  const uff = puoEliminare() && ui.modo !== "tecnico";
+  openForm({title: e.id ? "Modifica impegno personale" : "Impegno personale",
+    values: {tipo: "Visita medica", data: ui.calSel || today(), tecnico: tecFisso || "", giornata: false, permesso: false, ...e},
+    intro: `<p class="m" style="margin-top:-6px">Visite, appuntamenti e altri impegni personali: compaiono nel calendario, così l'ufficio sa quando non c'è.</p>`,
+    fields: [
+      ...(uff && !tecFisso ? [{k:"tecnico", label:"Chi", type:"select", req:true, rerender:true, options: () => [["", "— Scegli —"], ...dipendenti()]}] : []),
+      {k:"tipo", label:"Cosa", type:"select", options: TIPI_IMPEGNO.map(t => [t[0], t[1] + " " + t[0]])},
+      {k:"data", label:"Giorno", type:"date", req:true, rerender:true},
+      {k:"giornata", label:"Tutto il giorno", type:"checkbox", rerender:true},
+      {k:"ora", label:"Dalle", type:"time", half:true, show: v => !v.giornata},
+      {k:"oraFine", label:"Alle", type:"time", half:true, show: v => !v.giornata},
+      {k:"descrizione", label:"Note", ph:"es. Visita dal dentista, appuntamento in banca…"},
+      {k:"permesso", label:"🕐 Conta come permesso nelle ore (è assente dal lavoro)", type:"checkbox"},
+      {k:"lavInfo", type:"info", show: v => !!(v.data && (tecFisso || v.tecnico)), html: v => { const tec = tecFisso || v.tecnico, l = S.interventi.filter(x => x.stato !== "Annullato" && haTec(x, tec) && giorniInt(x).includes(v.data));
+        return l.length ? `⚠️ Quel giorno ${esc(primoNome(tec))} ha già ${l.length} lavor${l.length === 1 ? "o" : "i"}: ${l.map(x => esc((oraDelGiorno(x, v.data) ? oraDelGiorno(x, v.data) + " " : "") + cliName(x.clienteId))).join(", ")}` : "Nessun lavoro in calendario quel giorno."; }}
+    ],
+    onSave: async v => {
+      const tec = tecFisso || v.tecnico || e.tecnico; if (!tec) { toast("Scegli la persona"); throw new Error("tec"); }
+      if (!v.giornata && !v.ora) { toast("Metti l'ora, oppure spunta \"Tutto il giorno\""); throw new Error("ora"); }
+      if (!v.giornata && v.oraFine && v.oraFine <= v.ora) { toast("L'ora di fine deve essere dopo l'inizio"); throw new Error("ora"); }
+      if (v.permesso && !v.giornata && !v.oraFine) { toast("Per contarlo come permesso serve anche l'ora di fine"); throw new Error("ora"); }
+      const mio = ui.modo === "tecnico" || !uff;
+      const dati = {tecnico: tec, tipo: v.tipo, data: v.data, giornata: !!v.giornata, ora: v.giornata ? "" : v.ora || "", oraFine: v.giornata ? "" : v.oraFine || "",
+        descrizione: (v.descrizione || "").trim(), permesso: !!v.permesso, da: e.da || chiSono() || "", uid: e.id ? (e.uid || "") : (mio ? MIO_UID || "" : "")};
+      const id = await save("impegni", e.id || null, dati);
+      const oid = "imp-" + id, cera = (S.oreLibere || []).some(o => o.id === oid);
+      try {
+        if (dati.permesso) await save("oreLibere", oid, {tecnico: tec, tipo: "Permesso", data: dati.data, dataFine: "", minuti: durImp(dati), descrizione: `${dati.tipo}${dati.descrizione ? " · " + dati.descrizione : ""}`, da: dati.da, uid: dati.uid});
+        else if (cera) { if (puoEliminare()) await remove("oreLibere", oid); else toast("Il permesso già segnato nelle ore lo toglie l'ufficio", 3500); }
+      } catch(err) { toast("Impegno salvato, ma il permesso nelle ore non è riuscito: segnalo a mano", 4000); }
+      if (e.id) closeModal(); toast(`${icoImp(dati.tipo)} Impegno salvato`); render();
+    },
+    onDelete: e.id ? async () => { await remove("impegni", e.id); if ((S.oreLibere || []).some(o => o.id === "imp-" + e.id) && puoEliminare()) await remove("oreLibere", "imp-" + e.id).catch(() => {}); closeModal(); toast("Impegno eliminato"); render(); } : null
+  });
+}
+async function caricaImpegni(){
+  S.impegni = []; if (!db) return;
+  if (puoEliminare()) { db.collection("impegni").onSnapshot(sn => { S.impegni = sn.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}); return; }
+  const parti = {}, metti = (k, sn) => { parti[k] = sn.docs.map(d => ({id: d.id, ...d.data()})); const m = new Map(); Object.values(parti).flat().forEach(d => m.set(d.id, d)); S.impegni = [...m.values()]; render(); };
+  if (MIO_UID) db.collection("impegni").where("uid", "==", MIO_UID).onSnapshot(sn => metti("u", sn), () => {});
+  const t = mioTecnico(); if (t) db.collection("impegni").where("tecnico", "==", t).onSnapshot(sn => metti("t", sn), () => {});
+}
+document.addEventListener("click", e => {
+  if (e.target.closest(".ov")) return;
+  const el = e.target.closest("[data-imp-p],[data-impnew]"); if (!el) return;
+  const fisso = ui.modo === "tecnico" ? ui.tecnico : "";
+  if (el.dataset.impnew !== undefined) return formImpegno({data: el.dataset.impnew || ui.tecG || ui.calSel || today()}, fisso);
+  const x = (S.impegni || []).find(o => o.id === el.dataset.impP); if (x) formImpegno(x, fisso);
+});
 function vOre(){
   if (!ui.oreM) ui.oreM = today().slice(0, 7);
   const righe = righeOre(ui.oreM), by = totaliOre(righe), ks = Object.keys(by).sort((a, b) => a.localeCompare(b));
@@ -2295,7 +2361,7 @@ function vMagazzino(){
 
 // ---------- calendario ----------
 const TEC_COL = ["#3472c2","#ee2332","#1c8a55","#b26a00","#7b3fb8","#0f8b8d","#c2417a","#5a6b2f"];
-const tecColor = n => { if (!n) return "#8a99a6"; const l = tecnici(); const i = l.findIndex(x => sameTec(x, n)); return TEC_COL[(i < 0 ? 0 : i) % TEC_COL.length]; };
+const tecColor = n => { if (!n) return "#8a99a6"; const l = dipendenti(); const i = l.findIndex(x => sameTec(x, n)); return TEC_COL[(i < 0 ? 0 : i) % TEC_COL.length]; };
 const monStart = d => { const x = new Date(d + "T12:00:00"); const wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return iso(x); };
 function vCalendario(fixedTec){
   ui.calFixed = fixedTec || "";
@@ -2318,8 +2384,8 @@ function vCalendario(fixedTec){
     let cells = ""; let d = start;
     for (let k = 0; k < 42; k++) {
       if (k === 35 && d.slice(0, 7) !== ui.calM) break;
-      const l = byDay[d] || [], mn = manDay[d] || [];
-      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""}" data-cald="${d}"><span class="dn">${+d.slice(8)}</span>${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(x.tecnico)}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
+      const l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
+      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""}" data-cald="${d}"><span class="dn">${+d.slice(8)}</span>${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(x.tecnico)}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
       d = addDays(d, 1);
     }
     grid = `<div class="cal">${["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].map(x => `<div class="hd">${x}</div>`).join("")}${cells}</div>`;
@@ -2328,23 +2394,26 @@ function vCalendario(fixedTec){
     head = fd(ws).replace(/ \d{4}$/, "") + " – " + fd(we);
     grid = "";
     for (let k = 0; k < 7; k++) {
-      const d = addDays(ws, k), l = byDay[d] || [], mn = manDay[d] || [];
+      const d = addDays(ws, k), l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
       grid += `<div class="list-date" style="${d === t ? "color:var(--pri)" : ""}">${esc(fdl(d))}${d === t ? " · oggi" : ""}${fixedTec ? "" : ` <button class="btn sm" style="float:right;padding:2px 8px" data-calnew="${d}">+</button>`}</div>`;
-      grid += l.length ? l.map(x => intCard(x, {noTec: !!fixedTec, giorno: d}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : `<div class="m" style="padding:2px 4px 6px">Nessun intervento</div>`;
+      grid += im.map(e => impCard(e, !!fixedTec)).join("");
+      grid += l.length || im.length ? l.map(x => intCard(x, {noTec: !!fixedTec, giorno: d}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : `<div class="m" style="padding:2px 4px 6px">Nessun intervento</div>`;
       if (mn.length) grid += mn.map(i => `<div class="m" style="padding:0 4px 6px">🔧 Scade manutenzione: ${esc(cliName(i.clienteId))} · ${esc(impName(i))} <button class="btn sm" data-prog="${i.id}">Programma</button></div>`).join("");
     }
   }
-  const selL = byDay[ui.calSel] || [], selM = manDay[ui.calSel] || [];
+  const selL = byDay[ui.calSel] || [], selM = manDay[ui.calSel] || [], selI = impegniDi(ui.calSel, tec);
   const tl = tecnici();
   const tcal = !fixedTec && sonoTitolare() ? (S.calCfg && S.calCfg.icloudUrl ? `<div class="card tap" data-tcal="apri" style="background:var(--pri-2)"><b>📱 Trasferimento dal calendario iPhone</b> · ${evCalDaFare().length} appuntament${evCalDaFare().length === 1 ? "o" : "i"} da trasferire</div>` : `<button class="btn sm" data-tcal="apri" style="margin-bottom:10px">📱 Trasferisci i miei appuntamenti dall'iPhone</button>`) : "";
   return `${fixedTec ? "" : "<h2>Calendario</h2>" + tcal}
+  <button class="btn sm" data-impnew="" style="margin:0 0 10px 6px">🩺 + Impegno personale</button>
   <div class="seg"><button class="${ui.calView === "mese" ? "on" : ""}" data-calv="mese">Mese</button><button class="${ui.calView === "settimana" ? "on" : ""}" data-calv="settimana">Settimana</button></div>
   <div class="calnav"><button class="btn sm" data-calmv="-1">‹</button><b>${esc(head)}</b><button class="btn sm" data-calmv="1">›</button><button class="btn sm" data-calmv="0">Oggi</button></div>
   ${fixedTec ? "" : `<select class="search" data-caltec><option value="">Tutti i tecnici</option><option value="-" ${ui.calTec === "-" ? "selected" : ""}>Da assegnare</option>${tl.map(n => `<option ${sameTec(n, ui.calTec) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`}
   ${grid}
   ${!fixedTec && tl.length ? `<div class="legend">${tl.map(n => `<span><i style="background:${tecColor(n)}"></i>${esc(n)}</span>`).join("")}<span><i style="background:#8a99a6"></i>Da assegnare</span></div>` : ""}
   ${ui.calView === "mese" ? `<div class="list-date" style="font-size:15px;color:var(--ink)">${esc(fdl(ui.calSel).replace(/^./, c => c.toUpperCase()))}</div>
-  ${selL.length ? selL.map(x => intCard(x, {noTec: !!fixedTec, addr: !!fixedTec, giorno: ui.calSel}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : `<div class="empty">Nessun intervento in questo giorno.</div>`}
+  ${selI.map(e => impCard(e, !!fixedTec)).join("")}
+  ${selL.length ? selL.map(x => intCard(x, {noTec: !!fixedTec, addr: !!fixedTec, giorno: ui.calSel}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : selI.length ? "" : `<div class="empty">Nessun intervento in questo giorno.</div>`}
   ${selM.map(i => `<div class="card"><div class="row"><span class="t">🔧 Scade manutenzione · ${esc(cliName(i.clienteId))}</span></div><div class="m">${esc(impName(i))}</div><div style="margin-top:8px"><button class="btn sm" data-prog="${i.id}">Programma</button></div></div>`).join("")}` : ""}`;
 }
 
@@ -3231,6 +3300,7 @@ function settimanaTec(me, mine){
     return `<div class="sg ${d === t ? "oggi" : ""} ${d === sel ? "sel" : ""} ${we ? "we" : ""}" data-tecg="${d}">
       <div class="sgh"><span>${dt.toLocaleDateString("it-IT", {weekday: "short"}).replace(".", "")}</span><b>${dt.getDate()}</b></div>
       ${ass ? `<div class="sgi ass">${tipoOre(ass.tipo)[1]} ${esc(ass.tipo)}</div>` : ""}
+      ${impegniDi(d, me).slice(0, 2).map(e => `<div class="sgi ass">${icoImp(e.tipo)}${e.giornata || !e.ora ? "" : ` <b>${esc(e.ora)}</b>`}</div>`).join("")}
       ${l.slice(0, 4).map(x => { const c = byId("clienti", x.clienteId), fatto = x.stato === "Completato" || (x.rapportino && x.rapportino.inviatoIl);
         return `<div class="sgi ${fatto ? "ok" : x.stato === "In corso" ? "warn" : ""}">${oraDelGiorno(x, d) ? `<b>${esc(oraDelGiorno(x, d))}</b>` : ""}<span>${isCant(x) ? "🏗️ " : ""}${esc(((c && c.nome) || "Cliente").split(/\s+/)[0])}</span></div>`; }).join("")}
       ${l.length > 4 ? `<div class="sgi more">+${l.length - 4}</div>` : ""}</div>`;
@@ -3289,7 +3359,8 @@ function vTecnico(){
   ${settimanaTec(me, mine)}
   ${boxOrario(me)}
   ${boxNotifiche()}
-  <div class="row" style="margin:4px 0 8px"><b style="flex:1;font-size:17px">${esc(giornoTxt.charAt(0).toUpperCase() + giornoTxt.slice(1))}</b><span class="m">${F.oggi.length ? (daFare ? daFare + " da fare" : "tutto fatto ✔") : ""}</span></div>
+  <div class="row" style="margin:4px 0 8px"><b style="flex:1;font-size:17px">${esc(giornoTxt.charAt(0).toUpperCase() + giornoTxt.slice(1))}</b><span class="m">${F.oggi.length ? (daFare ? daFare + " da fare" : "tutto fatto ✔") : ""}</span><button class="btn sm" data-impnew="${gSel || t}" style="margin-left:8px">🩺 + Impegno</button></div>
+  ${impegniDi(gSel || t, me).map(e => impCard(e, true)).join("")}
   ${list.length ? list.map(x => intCard(x, {noTec: true, esteso: true, data: x.data !== (gSel || t) && !isCant(x), giorno: gSel || t, actions: dettaglioTec(x, gSel || t, me) + (gSel && gSel > t ? "" : act(x))})).join("")
     : empty(gSel ? (assenzaDi(me, gSel) ? tipoOre(assenzaDi(me, gSel).tipo)[1] + " " + assenzaDi(me, gSel).tipo + ": nessun lavoro." : "Nessun lavoro per questo giorno.") : "Nessun lavoro assegnato per oggi.")}
   </div>`;
@@ -5123,16 +5194,19 @@ function giornoPopup(g){
   let l = S.interventi.filter(x => x.stato !== "Annullato" && giorniInt(x).includes(g));
   if (tec) l = l.filter(x => tec === "-" ? !x.tecnico : haTec(x, tec));
   l.sort((a, b) => oraDelGiorno(a, g).padStart(5, "0").localeCompare(oraDelGiorno(b, g).padStart(5, "0")) || sortInt(a, b));
-  const mn = fixedTec ? [] : S.impianti.filter(i => i.prossimaManutenzione === g);
+  const mn = fixedTec ? [] : S.impianti.filter(i => i.prossimaManutenzione === g), im = impegniDi(g, tec);
   const ov = modal(`<h2>${esc(fdl(g).replace(/^./, c => c.toUpperCase()))}${g === today() ? " · oggi" : ""}</h2>
-    <p class="m" style="margin-top:-6px">${l.length ? l.length + " appuntament" + (l.length === 1 ? "o" : "i") : "Nessun appuntamento"}${tec && tec !== "-" && !fixedTec ? " di " + esc(tec) : ""}</p>
-    ${l.map(x => intCard(x, {noTec: !!fixedTec, addr: true, giorno: g}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") || `<div class="empty">Giornata libera 🌴</div>`}
+    <p class="m" style="margin-top:-6px">${l.length ? l.length + " appuntament" + (l.length === 1 ? "o" : "i") : "Nessun appuntamento"}${im.length ? ` · ${im.length} impegn${im.length === 1 ? "o" : "i"} personal${im.length === 1 ? "e" : "i"}` : ""}${tec && tec !== "-" && !fixedTec ? " di " + esc(tec) : ""}</p>
+    ${im.map(e => impCard(e, !!fixedTec)).join("")}
+    ${l.map(x => intCard(x, {noTec: !!fixedTec, addr: true, giorno: g}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") || (im.length ? "" : `<div class="empty">Giornata libera 🌴</div>`)}
     ${mn.map(i => `<div class="card"><div class="t">🔧 Scade manutenzione · ${esc(cliName(i.clienteId))}</div><div class="m">${esc(impName(i))}</div><div style="margin-top:8px"><button class="btn sm" data-prog="${i.id}">Programma</button></div></div>`).join("")}
-    <div class="acts">${fixedTec ? "" : `<button class="btn pri" data-a="nuovo">+ Nuovo intervento</button>`}<span class="sp"></span><button class="btn" data-a="x">Chiudi</button></div>`);
+    <div class="acts">${fixedTec ? "" : `<button class="btn pri" data-a="nuovo">+ Nuovo intervento</button>`}<button class="btn" data-a="imp">🩺 + Impegno</button><span class="sp"></span><button class="btn" data-a="x">Chiudi</button></div>`);
   ov.addEventListener("click", e => {
     const a = e.target.closest("[data-a]")?.dataset.a;
     if (a === "x") return ov.remove();
     if (a === "nuovo") { ov.remove(); return formIntervento({data: g}); }
+    if (a === "imp") { ov.remove(); return formImpegno({data: g}, ui.modo === "tecnico" ? ui.tecnico : ""); }
+    const ip = e.target.closest("[data-imp-p]"); if (ip) { ov.remove(); const x = (S.impegni || []).find(o => o.id === ip.dataset.impP); return x && formImpegno(x, ui.modo === "tecnico" ? ui.tecnico : ""); }
     const el = e.target.closest("[data-int],[data-start],[data-rap],[data-take],[data-prog],[data-cli],[data-imp]");
     if (!el || e.target.closest("a[href]")) return;
     // passa il tocco alla pagina (stessi comandi del calendario)
@@ -5259,7 +5333,7 @@ document.addEventListener("click", e => {
   const x = byId("comunicazioni", el.dataset.lett); if (x) detLettera(x);
 });
 // ---- 🗑️ Cestino e registro delle modifiche (solo ufficio e amministratore) ----
-const NOMI_COL = {clienti: "Cliente", impianti: "Impianto", interventi: "Intervento", preventivi: "Preventivo", fatture: "Fattura", magazzino: "Articolo", dico: "DiCo", commesse: "Commessa", contratti: "Contratto", ordini: "Ordine", contabilita: "Fattura fornitore", crediti: "Da incassare", fgasOps: "Intervento F-gas", detrazioni: "Pratica detrazione", mezzi: "Mezzo", attrezzature: "Attrezzatura", oreLibere: "Ore / ferie / permesso", spese: "Altra spesa", giornate: "Apertura attività", presenze: "Presenza", comunicazioni: "Lettera", impostazioni: "Impostazioni", config: "Impostazioni"};
+const NOMI_COL = {clienti: "Cliente", impianti: "Impianto", interventi: "Intervento", preventivi: "Preventivo", fatture: "Fattura", magazzino: "Articolo", dico: "DiCo", commesse: "Commessa", contratti: "Contratto", ordini: "Ordine", contabilita: "Fattura fornitore", crediti: "Da incassare", fgasOps: "Intervento F-gas", detrazioni: "Pratica detrazione", mezzi: "Mezzo", attrezzature: "Attrezzatura", oreLibere: "Ore / ferie / permesso", impegni: "Impegno personale", spese: "Altra spesa", giornate: "Apertura attività", presenze: "Presenza", comunicazioni: "Lettera", impostazioni: "Impostazioni", config: "Impostazioni"};
 const AZ = {crea: ["➕", "ha creato", "ok"], modifica: ["✏️", "ha modificato", ""], elimina: ["🗑️", "ha eliminato", "bad"], ripristina: ["♻️", "ha ripristinato", "ok"]};
 let CEST = {cestino: null, registro: null, carica: false};
 async function caricaCestino(){
