@@ -4441,7 +4441,7 @@ document.addEventListener("change", e => { const el = e.target.closest("[data-sc
 // Le celle salvano da sole quando si esce dalla casella (patch sul documento). ui.tabV = "vendite" | "acquisti", ui.tabOrd = {k, dir}.
 const TAB_COL = {
   vendite: [
-    {k:"carico", l:"N. carico", w:80, ed:"text"}, {k:"numero", l:"N. fatt.", w:80, ed:"text"}, {k:"data", l:"Data", w:112, ed:"date"},
+    {k:"numero", l:"N. fatt.", w:80, ed:"text", s: f => { const m = String(f.numero || "").match(/(\d+)\D*(\d{4})?/); return (m && m[2] ? +m[2] : +String(f.data || "0").slice(0, 4)) * 1e6 + (m ? +m[1] : 0); }}, {k:"data", l:"Data", w:112, ed:"date"},
     {k:"cliente", l:"Cliente", w:170, v: f => cliName(f.clienteId), apri: true}, {k:"descrizione", l:"Descrizione", w:180, ed:"text"},
     {k:"tipo", l:"Tipo", w:110, v: f => f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : "Fattura"},
     {k:"imponibile", l:"Imponibile", w:105, ed:"num", m:true, tot:true}, {k:"iva", l:"IVA %", w:62, v: f => num(f.iva ?? 22), n:true},
@@ -4468,8 +4468,8 @@ function righeTabella(quale){
   const col = TAB_COLL[quale], all = S[col] || [], P = periodoBar(all), q = (ui.q || "").toLowerCase(), cols = TAB_COL[quale];
   let l = all.filter(P.filtra);
   if (q) l = l.filter(x => cols.map(c => String(tabVal(c, x))).join(" ").toLowerCase().includes(q));
-  const o = ui.tabOrd && ui.tabOrd.q === quale ? ui.tabOrd : {k: quale === "spese" ? "data" : "carico", dir: -1}, c = cols.find(c => c.k === o.k) || cols[1];
-  l.sort((a, b) => { const va = tabVal(c, a), vb = tabVal(c, b); return (typeof va === "number" || typeof va === "boolean" ? (va - vb) : String(va).localeCompare(String(vb), "it", {numeric: true})) * o.dir || (b.data || "").localeCompare(a.data || ""); });
+  const o = ui.tabOrd && ui.tabOrd.q === quale ? ui.tabOrd : {k: quale === "spese" ? "data" : quale === "vendite" ? "numero" : "carico", dir: -1}, c = cols.find(c => c.k === o.k) || cols[1];
+  l.sort((a, b) => { const va = c.s ? c.s(a) : tabVal(c, a), vb = c.s ? c.s(b) : tabVal(c, b); return (typeof va === "number" || typeof va === "boolean" ? (va - vb) : String(va).localeCompare(String(vb), "it", {numeric: true})) * o.dir || (b.data || "").localeCompare(a.data || ""); });
   return {l, P, cols, col, o};
 }
 function vContabTabella(){
