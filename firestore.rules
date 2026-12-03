@@ -33,6 +33,9 @@ service cloud.firestore {
     match /crediti/{id} { allow read, write: if contab(); }
     // Altre spese senza fattura (stipendi, F24, assicurazioni, bolli…): come la contabilità
     match /spese/{id} { allow read, write: if contab(); }
+    // Costi cantiere (viaggi, materiale, ore, chi ha pagato): come la contabilità
+    match /cantieri/{id} { allow read, write: if contab(); }
+    match /costiCantiere/{id} { allow read, write: if contab(); }
     match /contabilita/{id} {
       allow read, write: if contab();
     }
@@ -125,8 +128,8 @@ service cloud.firestore {
     // Tutti gli altri dati (clienti, impianti, interventi, magazzino, dico, commesse, …):
     // gli attivi leggono, creano e modificano; ELIMINA solo l'ufficio (va nel cestino)
     match /{col}/{id} {
-      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
-      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
     }
   }
 }

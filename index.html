@@ -307,7 +307,7 @@ const NAV = [
 ];
 
 // ---------- stato ----------
-const S = Object.fromEntries(COLS.map(c => [c, []])); S.contabilita = []; S.fgasOps = []; S.detrazioni = []; S.oreLibere = []; S.giornate = []; S.presenze = []; S.spese = []; S.mezzi = []; S.attrezzature = []; S.crediti = []; S.eventiCal = []; S.impegni = []; S.calCfg = {};
+const S = Object.fromEntries(COLS.map(c => [c, []])); S.contabilita = []; S.fgasOps = []; S.detrazioni = []; S.oreLibere = []; S.giornate = []; S.presenze = []; S.spese = []; S.cantieri = []; S.costiCantiere = []; S.mezzi = []; S.attrezzature = []; S.crediti = []; S.eventiCal = []; S.impegni = []; S.calCfg = {};
 if (window.__store) window.__S = S;   // solo nei test (finto database)
 const DEFAULT_MANODOPERA = ["Installazione monosplit (fino a 3 m di linee)","Installazione dual split","Installazione trial split","Metro aggiuntivo linee frigorifere","Staffa per unità esterna","Pompa scarico condensa","Canalina (al metro)","Carotaggio muro","Linea elettrica dedicata","Smontaggio e smaltimento vecchio impianto","Dichiarazione di conformità e pratiche F-gas"].map(d => ({descrizione: d, prezzo: 0}));
 let CFG = {postazioni: ["Tommy", "Irene", "Alessandro"], titolare: "Carone Tommaso", respAB: "Carone Tommaso", respCE: "Sasso Francesco", fgas: "FGAS-A18879", cciaa: "Torino", rea: "TO-1331174", alboArt: "", abilitazioni: ["a) elettrici", "b) radiotelevisivi ed elettronici", "c) riscaldamento e climatizzazione", "e) gas"], tecnici: [], lavori: DEFAULT_LAVORI.slice(), scontoAcquisto: 0, scontoCliente: 0, costoOra: 45, costoGiornata: 300, manodopera: DEFAULT_MANODOPERA.map(x => ({...x}))};
@@ -479,6 +479,7 @@ async function initDb(){
   const timer = setTimeout(() => { if (loaded.size < MIE.length) { ui.stale = true; render(); } }, 10000);
   if (puoContab()) db.collection("contabilita").onSnapshot(snap => { S.contabilita = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {});
   caricaPresenze();
+  if (puoContab()) ["cantieri", "costiCantiere"].forEach(c => db.collection(c).onSnapshot(snap => { S[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   if (puoContab()) db.collection("spese").onSnapshot(snap => { S.spese = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {});
   if (puoContab()) db.collection("crediti").onSnapshot(snap => { S.crediti = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {});
   if (sonoTitolare()) { db.collection("eventiCal").onSnapshot(snap => { S.eventiCal = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}); db.collection("calendariFeed").doc("impostazioni").onSnapshot(sn => { S.calCfg = sn.exists ? sn.data() : {}; render(); }, () => {}); }
@@ -4013,7 +4014,7 @@ const MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno
 function vContab(){
   if (!puoContab()) return empty("La contabilità è visibile solo al titolare e a chi è abilitato.");
   const sez = ui.conSez || "riepilogo";
-  const segSez = `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap;gap:4px">${[["riepilogo", "📊 Analisi"], ["tabella", "📋 Tabella"], ["scad", "📅 Scadenziario"], ["vendite", "🟢 Vendite"], ["acquisti", "🔴 Acquisti"], ["spese", "🟠 Altre spese"], ["oredip", "⏱ Ore dipendenti"], ["crediti", "💰 Da incassare"], ["prev", "📝 Preventivi"]].map(([k, lb]) => `<button class="${sez === k ? "on" : ""}" data-consez="${k}" style="flex:1 1 30%;white-space:nowrap;padding-left:8px;padding-right:8px">${lb}</button>`).join("")}</div>`;
+  const segSez = `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap;gap:4px">${[["riepilogo", "📊 Analisi"], ["tabella", "📋 Tabella"], ["scad", "📅 Scadenziario"], ["vendite", "🟢 Vendite"], ["acquisti", "🔴 Acquisti"], ["spese", "🟠 Altre spese"], ["cantieri", "🏗️ Costi cantiere"], ["oredip", "⏱ Ore dipendenti"], ["crediti", "💰 Da incassare"], ["prev", "📝 Preventivi"]].map(([k, lb]) => `<button class="${sez === k ? "on" : ""}" data-consez="${k}" style="flex:1 1 30%;white-space:nowrap;padding-left:8px;padding-right:8px">${lb}</button>`).join("")}</div>`;
   const vuoto = !(S.fatture || []).length && !(S.contabilita || []).length;
   const pac = sonoTitolare() && vuoto ? `<button class="btn" data-contab="pacchetto" style="margin-bottom:10px;width:100%">📥 Importa pacchetto preparato da Claude (.json)</button>` : "";
   if (sez === "vendite") return segSez + pac + vContabVendite();
@@ -4021,6 +4022,7 @@ function vContab(){
   if (sez === "tabella") return segSez + pac + vContabTabella();
   if (sez === "scad") return segSez + vContabScad();
   if (sez === "spese") return segSez + vContabSpese();
+  if (sez === "cantieri") return segSez + vContabCantieri();
   if (sez === "oredip") return segSez + vContabOre();
   if (sez === "prev") return segSez + vContabPrev();
   if (sez === "riepilogo") return segSez + pac + vContabRiepilogo() + (sonoTitolare() && !vuoto ? `<button class="btn sm" data-contab="pacchetto" style="margin-top:6px">📥 Importa un altro pacchetto</button>` : "");
@@ -4125,6 +4127,150 @@ function caricaVendite(){
 // ---- 🟠 Altre spese: costi senza fattura che pesano sul conto economico (stipendi, F24, assicurazioni, bolli…) ----
 // spese/{id} = {data, categoria (CAT_SPESE), descrizione, beneficiario, importo, pagata, ricorrente (si ricopia ogni mese), note, documenti[]}
 // Solo chi vede la contabilità (regole: contab()). Entrano nell'Analisi (utile dopo le altre spese), nella Tabella e nel file Excel.
+// ---- 🏗️ Costi cantiere (Contabilità): quanto costa davvero un cantiere, giorno per giorno ----
+// cantieri/{id} = {nome, clienteId, indirizzo, inizio, fine, stato, ricavo (pattuito, senza IVA), partner (altra azienda), quotaIteam (% del risultato), kmAR, costoKm, note}
+// costiCantiere/{id} = {cantiereId, data, tipo: viaggio|materiale|ore|altro, categoria, descrizione, fornitore, persone[], altri, km, costoKm, pedaggi, vitto, ore, costoOra, importo, pagatoDa, ndoc}
+// Regole: contab(). Tutti gli importi sono senza IVA.
+const TIPI_CANT = {viaggio: ["🚐", "Viaggi"], materiale: ["📦", "Materiale"], ore: ["👷", "Ore di lavoro"], altro: ["•", "Altre spese"]};
+const CAT_CANT_ALTRO = ["Vitto e alloggio", "Noleggio attrezzature", "Smaltimento", "Permessi e pratiche", "Subappalto", "Altro"];
+const cantDi = id => (S.cantieri || []).find(c => c.id === id);
+const vociCant = id => (S.costiCantiere || []).filter(v => v.cantiereId === id);
+const costoKmDef = c => num(c && c.costoKm) || 0.40;
+const pagatori = c => ["iTeam", ...(c && c.partner ? [c.partner] : [])];
+const nPers = v => (v.persone || []).length + num(v.altri);
+function calcVoce(v){
+  if (v.tipo === "viaggio") return Math.round((num(v.km) * num(v.costoKm) + num(v.pedaggi) + num(v.vitto)) * 100) / 100;
+  if (v.tipo === "ore") return Math.round(nPers(v) * num(v.ore) * num(v.costoOra) * 100) / 100;
+  return num(v.importo);
+}
+function riepCant(c){
+  const l = vociCant(c.id), tot = l.reduce((s, v) => s + num(v.importo), 0), ric = num(c.ricavo);
+  const perTipo = Object.keys(TIPI_CANT).map(k => [k, l.filter(v => v.tipo === k).reduce((s, v) => s + num(v.importo), 0)]);
+  const chi = pagatori(c); const perChi = chi.map(p => [p, l.filter(v => (v.pagatoDa || "iTeam") === p).reduce((s, v) => s + num(v.importo), 0)]);
+  l.filter(v => v.pagatoDa && !chi.includes(v.pagatoDa)).forEach(v => { const r = perChi.find(x => x[0] === v.pagatoDa); if (r) r[1] += num(v.importo); else perChi.push([v.pagatoDa, num(v.importo)]); });
+  const pers = {};
+  l.forEach(v => { if (v.tipo !== "viaggio" && v.tipo !== "ore") return; const ps = v.persone || []; const n = Math.max(1, nPers(v));
+    ps.forEach(p => { const r = pers[p] = pers[p] || {giorni: new Set(), viaggi: 0, ore: 0, costoOre: 0}; r.giorni.add(v.data);
+      if (v.tipo === "viaggio") r.viaggi += num(v.importo) / n; else { r.ore += num(v.ore); r.costoOre += num(v.ore) * num(v.costoOra); } }); });
+  return {l, tot, ric, ris: ric - tot, perTipo, perChi, pers, giorni: new Set(l.map(v => v.data)).size};
+}
+function formCantiere(c = {}){
+  openForm({title: c.id ? "Cantiere " + (c.nome || "") : "Nuovo cantiere", values: {inizio: today(), stato: "Aperto", costoKm: 0.40, ...c},
+    intro: `<p class="m">Tutti gli importi sono <b>senza IVA</b>. Se lavorate insieme a un'altra azienda scrivila in «Azienda che collabora»: per ogni spesa potrai dire chi l'ha pagata.</p>`,
+    fields: [
+      {k:"nome", label:"Nome del cantiere", req:true, ph:"es. Terranova"},
+      {k:"clienteId", label:"Cliente (facoltativo)", type:"select", search:true, options: v => cliOpts("— Nessuno —", v && v.clienteId)},
+      {k:"indirizzo", label:"Indirizzo / località", ph:"es. Via …, Terranova"},
+      {k:"inizio", label:"Inizio lavori", type:"date", half:true}, {k:"fine", label:"Fine lavori", type:"date", half:true},
+      {k:"ricavo", label:"Importo pattuito col cliente € (senza IVA)", type:"number", half:true, ph:"quanto incassiamo"},
+      {k:"stato", label:"Stato", type:"select", options:["Aperto", "Chiuso"], half:true},
+      {k:"partner", label:"Azienda che collabora (facoltativo)", half:true, ph:"es. Tecnoimpianti"},
+      {k:"quotaIteam", label:"Quota iTeam del guadagno %", type:"number", half:true, ph:"es. 50 (facoltativo)"},
+      {k:"kmAR", label:"Km andata e ritorno dalla sede", type:"number", half:true, ph:"es. 120"},
+      {k:"costoKm", label:"Costo del furgone € al km", type:"number", half:true, ph:"0,40 (gasolio + usura)"},
+      {k:"note", label:"Note / accordi", type:"textarea"}
+    ],
+    onSave: async v => { const id = await save("cantieri", c.id || null, {...v, ricavo: num(v.ricavo), kmAR: num(v.kmAR), costoKm: num(v.costoKm), quotaIteam: v.quotaIteam === "" || v.quotaIteam == null ? "" : num(v.quotaIteam)});
+      ui.cantSel = c.id || id; toast("Cantiere salvato"); render(); },
+    onDelete: c.id ? async () => { if (vociCant(c.id).length && !confirm(`Il cantiere ha ${vociCant(c.id).length} spese segnate: elimino anche quelle?`)) return; for (const v of vociCant(c.id)) await remove("costiCantiere", v.id); await remove("cantieri", c.id); ui.cantSel = ""; closeModal(); toast("Cantiere eliminato"); render(); } : null
+  });
+}
+function formVoceCant(c, x = {}){
+  const tipo = x.tipo || "materiale", [ic, nome] = TIPI_CANT[tipo];
+  const totInfo = {k:"calc", type:"info", html: v => `<div class="info"><b>Costo: ${eur(calcVoce({...v, tipo}))}</b>${tipo === "viaggio" ? " = km × € al km + pedaggi + vitto" : tipo === "ore" ? ` = ${nPers(v)} person${nPers(v) === 1 ? "a" : "e"} × ore × costo orario` : ""}</div>`};
+  const chi = {k:"pagatoDa", label:"Chi l'ha pagato", type:"select", options: [...new Set([...pagatori(c), ...(x.pagatoDa ? [x.pagatoDa] : [])])], half:true};
+  const F = {
+    viaggio: [{k:"persone", label:"Chi è andato (stesso furgone)", type:"checks", options: () => tecnici(), rerender:true},
+      {k:"descrizione", label:"Mezzo / note", ph:"es. Doblò", half:true}, chi,
+      {k:"km", label:"Km fatti (andata e ritorno)", type:"number", half:true, rerender:true}, {k:"costoKm", label:"€ al km", type:"number", half:true, rerender:true},
+      {k:"pedaggi", label:"Autostrada e parcheggi €", type:"number", half:true, rerender:true}, {k:"vitto", label:"Pranzo / trasferta €", type:"number", half:true, rerender:true}, totInfo],
+    materiale: [{k:"descrizione", label:"Cosa è stato comprato", req:true, ph:"es. 20 m tubo rame 1/4-3/8, staffe, canaline"},
+      {k:"fornitore", label:"Dove / fornitore", list: fornitoriNoti, half:true}, chi,
+      {k:"importo", label:"Importo € (senza IVA)", type:"number", req:true, half:true}, {k:"ndoc", label:"N. scontrino / DDT / fattura", half:true}],
+    ore: [{k:"persone", label:"Chi ha lavorato", type:"checks", options: () => tecnici(), rerender:true},
+      {k:"altri", label:"Altre persone (es. operai dell'altra azienda)", type:"number", half:true, rerender:true}, chi,
+      {k:"ore", label:"Ore a testa", type:"number", half:true, rerender:true}, {k:"costoOra", label:"Costo orario €", type:"number", half:true, rerender:true},
+      {k:"descrizione", label:"Lavoro fatto", ph:"es. posa linee frigorifere piano terra"}, totInfo],
+    altro: [{k:"categoria", label:"Tipo", type:"select", options: CAT_CANT_ALTRO, half:true}, chi,
+      {k:"descrizione", label:"Descrizione", req:true}, {k:"fornitore", label:"A chi", half:true}, {k:"importo", label:"Importo € (senza IVA)", type:"number", req:true, half:true}]
+  }[tipo];
+  openForm({title: `${ic} ${x.id ? nome : "Nuova voce: " + nome.toLowerCase()} · ${c.nome}`,
+    values: {data: today(), pagatoDa: "iTeam", km: c.kmAR || "", costoKm: costoKmDef(c), costoOra: CFG.costoInterno || CFG.costoOra || 25, ore: 8, persone: [], categoria: "Vitto e alloggio", ...x},
+    fields: [{k:"data", label:"Giorno", type:"date", req:true}, ...F],
+    onSave: async v => { if ((tipo === "viaggio" || tipo === "ore") && !nPers(v)) { toast("Scegli almeno una persona", 3000); throw new Error("manca"); }
+      const r = {...v, tipo, cantiereId: c.id}; delete r.calc; ["km", "costoKm", "pedaggi", "vitto", "ore", "costoOra", "altri"].forEach(k => { if (r[k] !== undefined && r[k] !== "") r[k] = num(r[k]); });
+      r.importo = calcVoce(r); await save("costiCantiere", x.id || null, r); toast("Segnato: " + eur(r.importo)); render(); },
+    onDelete: x.id ? async () => { await remove("costiCantiere", x.id); closeModal(); toast("Voce eliminata"); render(); } : null
+  });
+}
+const nomeVoce = v => v.tipo === "viaggio" ? "Viaggio " + (v.persone || []).join(", ") + (v.km ? ` · ${v.km} km` : "")
+  : v.tipo === "ore" ? `Ore: ${[...(v.persone || []), num(v.altri) ? num(v.altri) + " altr" + (num(v.altri) === 1 ? "o" : "i") : ""].filter(Boolean).join(", ")} × ${String(v.ore).replace(".", ",")} h`
+  : (v.tipo === "altro" ? (v.categoria || "Spesa") + " · " : "") + (v.descrizione || "");
+function vCantiere(c){
+  const R = riepCant(c), chi = R.perChi, pct = R.ric ? Math.round(100 * R.ris / R.ric) : 0;
+  const q = num(c.quotaIteam), conQuota = c.partner && c.quotaIteam !== "" && c.quotaIteam != null && R.ric;
+  const gg = {}; R.l.forEach(v => (gg[v.data || ""] = gg[v.data || ""] || []).push(v));
+  const giorni = Object.keys(gg).sort().reverse().map(d => { const l = gg[d].sort((a, b) => Object.keys(TIPI_CANT).indexOf(a.tipo) - Object.keys(TIPI_CANT).indexOf(b.tipo));
+    return `<div class="row" style="margin:14px 2px 4px"><b style="flex:1">${esc(fdl(d) || "Senza data")}</b><b class="money">${eur(l.reduce((s, v) => s + num(v.importo), 0))}</b></div>
+    ${l.map(v => `<div class="card tap" data-cantvoce="${v.id}" style="padding:9px 12px;margin-bottom:6px"><div class="row" style="gap:8px"><span>${TIPI_CANT[v.tipo]?.[0] || "•"}</span><span style="flex:1;min-width:0">${esc(nomeVoce(v))}${v.tipo !== "materiale" && v.descrizione && v.tipo !== "altro" ? `<span class="m"> · ${esc(v.descrizione)}</span>` : ""}${v.fornitore ? `<span class="m"> · ${esc(v.fornitore)}</span>` : ""}</span>${c.partner ? `<span class="chip ${(v.pagatoDa || "iTeam") === "iTeam" ? "" : "warn"}">${esc(v.pagatoDa || "iTeam")}</span>` : ""}<b class="money">${eur(v.importo)}</b></div></div>`).join("")}`; }).join("");
+  const pers = Object.entries(R.pers).sort((a, b) => a[0].localeCompare(b[0]));
+  return `<div class="row wrap" style="gap:8px;margin-bottom:10px"><button class="btn sm" data-cantsel="">← Tutti i cantieri</button><span class="sp"></span><button class="btn sm" data-cantedit="${c.id}">✏️ Dati del cantiere</button><button class="btn sm" data-cantxls="${c.id}">⬇ Excel</button></div>
+  <h3 style="margin:4px 2px">🏗️ ${esc(c.nome)}${c.stato === "Chiuso" ? ` <span class="chip">Chiuso</span>` : ""}</h3>
+  <div class="m" style="margin:0 2px 10px">${esc([c.clienteId && cliName(c.clienteId), c.indirizzo, c.inizio && "dal " + fd(c.inizio), c.fine && "al " + fd(c.fine), c.partner && "con " + c.partner].filter(Boolean).join(" · "))}</div>
+  <div class="tiles" style="margin-bottom:10px">
+    <div class="tile"><div class="l">Pattuito col cliente</div><div class="n money" style="font-size:19px">${R.ric ? eur(R.ric) : "—"}</div></div>
+    <div class="tile"><div class="l">Costi finora (${R.giorni} giorn${R.giorni === 1 ? "o" : "i"})</div><div class="n money" style="font-size:19px;color:var(--bad)">${eur(R.tot)}</div></div>
+    <div class="tile" style="background:${!R.ric ? "" : R.ris >= 0 ? "var(--menta-2,#d6f5e8)" : "#ffe3df"}"><div class="l">${!R.ric ? "Guadagno" : R.ris >= 0 ? "✅ Guadagno" : "⚠️ Perdita"}</div><div class="n money" style="font-size:19px">${R.ric ? eur(R.ris) + ` <span class="m">(${pct}%)</span>` : `<span class="m" style="font-size:13px">scrivi l'importo pattuito</span>`}</div></div></div>
+  <div class="row wrap" style="gap:6px;margin-bottom:12px">${[["viaggio", "🚐 Viaggio"], ["materiale", "📦 Materiale"], ["ore", "👷 Ore di lavoro"], ["altro", "• Altra spesa"]].map(([k, n]) => `<button class="btn ${k === "materiale" ? "pri" : ""}" data-cantadd="${k}" style="flex:1;min-width:130px">+ ${n}</button>`).join("")}</div>
+  ${R.tot ? `<div class="card"><b>Per tipo di spesa</b>${barre(R.perTipo.filter(r => r[1]).map(([k, v]) => [TIPI_CANT[k][0] + " " + TIPI_CANT[k][1], v]), R.tot, "#6c4cf1")}</div>` : ""}
+  ${c.partner && R.tot ? `<div class="card"><b>Chi ha pagato</b>${barre(chi, R.tot, "#ff6b4a")}
+    ${conQuota ? `<div class="m" style="margin-top:8px;line-height:1.5">Accordo: guadagno diviso <b>${q}%</b> iTeam e <b>${100 - q}%</b> ${esc(c.partner)}.<br>
+      Spetta a <b>iTeam</b>: spese pagate ${eur(chi[0][1])} + ${q}% del guadagno ${eur(R.ris * q / 100)} = <b>${eur(chi[0][1] + R.ris * q / 100)}</b><br>
+      Spetta a <b>${esc(c.partner)}</b>: spese pagate ${eur(chi[1][1])} + ${100 - q}% del guadagno ${eur(R.ris * (100 - q) / 100)} = <b>${eur(chi[1][1] + R.ris * (100 - q) / 100)}</b></div>` : `<div class="m" style="margin-top:6px">Scrivi nei dati del cantiere la «Quota iTeam del guadagno %» per vedere quanto spetta a ciascuno.</div>`}</div>` : ""}
+  ${pers.length ? `<div class="card"><b>Per dipendente</b><div class="xls-wrap" style="margin-top:6px"><table class="xls"><thead><tr><th>Dipendente</th><th>Giorni</th><th>Viaggi €</th><th>Ore</th><th>Costo ore €</th><th>Totale €</th></tr></thead><tbody>${pers.map(([p, r]) => `<tr><td>${esc(p)}</td><td>${r.giorni.size}</td><td>${eur(r.viaggi)}</td><td>${String(Math.round(r.ore * 10) / 10).replace(".", ",")}</td><td>${eur(r.costoOre)}</td><td><b>${eur(r.viaggi + r.costoOre)}</b></td></tr>`).join("")}</tbody></table></div><div class="m" style="margin-top:4px">Il viaggio fatto in più persone sullo stesso furgone è diviso tra loro.</div></div>` : ""}
+  ${giorni || empty("Ancora nessuna spesa. Tocca i pulsanti qui sopra per segnare viaggi, materiale e ore di ogni giorno.")}`;
+}
+function vContabCantieri(){
+  const c = ui.cantSel && cantDi(ui.cantSel); if (c) return vCantiere(c);
+  const l = (S.cantieri || []).slice().sort((a, b) => (a.stato === "Chiuso") - (b.stato === "Chiuso") || (b.inizio || "").localeCompare(a.inizio || ""));
+  return `<p class="m">Per ogni cantiere segni giorno per giorno viaggi, materiale, ore di lavoro e altre spese, e chi le ha pagate. Alla fine vedi se è convenuto.</p>
+  <button class="btn pri big" data-cantnew style="width:100%;margin-bottom:10px">+ Nuovo cantiere</button>
+  ${l.length ? l.map(x => { const R = riepCant(x); return `<div class="card tap" data-cantsel="${x.id}"><div class="row"><span class="t" style="flex:1">🏗️ ${esc(x.nome)}</span>${x.stato === "Chiuso" ? `<span class="chip">Chiuso</span>` : `<span class="chip ok">Aperto</span>`}</div>
+    <div class="m">${esc([x.clienteId && cliName(x.clienteId), x.partner && "con " + x.partner, R.giorni + " giorn" + (R.giorni === 1 ? "o" : "i")].filter(Boolean).join(" · "))}</div>
+    <div class="row wrap" style="gap:14px;margin-top:6px"><span>Costi <b class="money">${eur(R.tot)}</b></span>${R.ric ? `<span>Pattuito <b class="money">${eur(R.ric)}</b></span><span style="color:${R.ris >= 0 ? "var(--ok)" : "var(--bad)"}">${R.ris >= 0 ? "Guadagno" : "Perdita"} <b class="money">${eur(R.ris)}</b></span>` : ""}</div></div>`; }).join("") : empty("Nessun cantiere. Crea il primo, per esempio «Terranova».")}`;
+}
+async function scaricaExcelCant(c){
+  let X; try { X = await loadXLSX(); } catch(e) { toast("Non riesco a preparare il file Excel: controlla la connessione e riprova", 4500); return; }
+  let dl = null; try { dl = await claude.use("downloads"); } catch(e){} if (!dl) { toast("Il salvataggio dei file non è disponibile qui", 4000); return; }
+  const R = riepCant(c), E = '#,##0.00 "€"';
+  const dX = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : ""; };
+  const l = R.l.slice().sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+  const h = ["Giorno", "Tipo", "Descrizione", "Persone", "Km", "Ore", "Fornitore", "N. documento", "Pagato da", "Importo € (senza IVA)"];
+  const ws = X.utils.aoa_to_sheet([h, ...l.map(v => [dX(v.data), TIPI_CANT[v.tipo]?.[1] || v.tipo, v.tipo === "altro" ? [v.categoria, v.descrizione].filter(Boolean).join(" - ") : v.descrizione || "", [...(v.persone || []), num(v.altri) ? "+" + num(v.altri) : ""].filter(Boolean).join(", "), num(v.km) || "", num(v.ore) || "", v.fornitore || "", v.ndoc || "", v.pagatoDa || "iTeam", Math.round(num(v.importo) * 100) / 100])], {cellDates: true});
+  for (let r = 2; r <= l.length + 1; r++) { if (ws["A" + r] && ws["A" + r].t === "d") ws["A" + r].z = "dd/mm/yyyy"; if (ws["J" + r]) ws["J" + r].z = E; }
+  const rt = l.length + 2; ws["A" + rt] = {t: "s", v: "TOTALE"}; ws["J" + rt] = {t: "n", f: `SUBTOTAL(9,J2:J${l.length + 1})`, z: E}; ws["!ref"] = `A1:J${rt}`;
+  ws["!cols"] = [11, 13, 40, 24, 7, 7, 18, 14, 14, 16].map(w => ({wch: w})); ws["!autofilter"] = {ref: `A1:J${l.length + 1}`};
+  const rows = [["Cantiere", c.nome], ["Cliente", c.clienteId ? cliName(c.clienteId) : ""], ["Periodo", [c.inizio && fd(c.inizio), c.fine && fd(c.fine)].filter(Boolean).join(" - ")], [],
+    ["Pattuito col cliente", R.ric], ["Costi totali", R.tot], ["Guadagno / perdita", R.ris], [], ["Per tipo"], ...R.perTipo.map(([k, v]) => [TIPI_CANT[k][1], v]), [], ["Chi ha pagato"], ...R.perChi,
+    [], ["Per dipendente", "Giorni", "Viaggi €", "Ore", "Costo ore €"], ...Object.entries(R.pers).map(([p, r]) => [p, r.giorni.size, Math.round(r.viaggi * 100) / 100, r.ore, Math.round(r.costoOre * 100) / 100])];
+  const w2 = X.utils.aoa_to_sheet(rows), pd = rows.findIndex(r => r[0] === "Per dipendente");
+  rows.forEach((r, i) => (i < pd ? ["B"] : i > pd ? ["C", "E"] : []).forEach(col => { const cell = w2[col + (i + 1)]; if (cell && cell.t === "n") cell.z = E; }));
+  w2["!cols"] = [{wch: 26}, {wch: 16}, {wch: 12}, {wch: 8}, {wch: 12}];
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, w2, "Riepilogo"); X.utils.book_append_sheet(wb, ws, "Giorno per giorno");
+  const out = X.write(wb, {bookType: "xlsx", type: "array"});
+  try { await dl.save({filename: `Cantiere ${String(c.nome).replace(/[\\/:*?"<>|]/g, "")} ${today()}.xlsx`, data: new Blob([out], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}); toast("File Excel pronto", 3000); } catch(e) { if (e && e.code !== "declined") toast("Salvataggio non riuscito", 3500); }
+}
+document.addEventListener("click", e => {
+  if (e.target.closest(".ov") || !puoContab()) return;
+  const el = e.target.closest("[data-cantsel],[data-cantnew],[data-cantedit],[data-cantadd],[data-cantvoce],[data-cantxls]"); if (!el) return; const d = el.dataset;
+  if (d.cantsel !== undefined) { ui.cantSel = d.cantsel; render(); window.scrollTo(0, 0); return; }
+  if (d.cantnew !== undefined) return formCantiere();
+  if (d.cantedit) return formCantiere(cantDi(d.cantedit));
+  const c = cantDi(ui.cantSel); if (!c) return;
+  if (d.cantadd) return formVoceCant(c, {tipo: d.cantadd});
+  if (d.cantvoce) { const v = (S.costiCantiere || []).find(x => x.id === d.cantvoce); if (v) formVoceCant(c, v); return; }
+  if (d.cantxls) return scaricaExcelCant(c);
+});
 const CAT_SPESE = ["Stipendi", "Contributi e F24", "Tasse e imposte", "Assicurazioni", "Bolli e tasse auto", "Affitto e spese sede", "Leasing e noleggi", "Carburante e pedaggi", "Telefono e internet", "Banca e commissioni", "Commercialista e consulenze", "Altro"];
 const ICO_SPESE = {"Stipendi": "👷", "Contributi e F24": "🧾", "Tasse e imposte": "🏛️", "Assicurazioni": "🛡️", "Bolli e tasse auto": "🚐", "Affitto e spese sede": "🏢", "Leasing e noleggi": "📄", "Carburante e pedaggi": "⛽", "Telefono e internet": "📱", "Banca e commissioni": "🏦", "Commercialista e consulenze": "💼", "Altro": "•"};
 const impSpesa = s => num(s.importo);
@@ -5406,7 +5552,7 @@ document.addEventListener("click", e => {
   const x = byId("comunicazioni", el.dataset.lett); if (x) detLettera(x);
 });
 // ---- 🗑️ Cestino e registro delle modifiche (solo ufficio e amministratore) ----
-const NOMI_COL = {clienti: "Cliente", impianti: "Impianto", interventi: "Intervento", preventivi: "Preventivo", fatture: "Fattura", magazzino: "Articolo", dico: "DiCo", commesse: "Commessa", contratti: "Contratto", ordini: "Ordine", contabilita: "Fattura fornitore", crediti: "Da incassare", fgasOps: "Intervento F-gas", detrazioni: "Pratica detrazione", mezzi: "Mezzo", attrezzature: "Attrezzatura", oreLibere: "Ore / ferie / permesso", impegni: "Impegno personale", spese: "Altra spesa", giornate: "Apertura attività", presenze: "Presenza", comunicazioni: "Lettera", impostazioni: "Impostazioni", config: "Impostazioni"};
+const NOMI_COL = {clienti: "Cliente", impianti: "Impianto", interventi: "Intervento", preventivi: "Preventivo", fatture: "Fattura", magazzino: "Articolo", dico: "DiCo", commesse: "Commessa", contratti: "Contratto", ordini: "Ordine", contabilita: "Fattura fornitore", crediti: "Da incassare", fgasOps: "Intervento F-gas", detrazioni: "Pratica detrazione", mezzi: "Mezzo", attrezzature: "Attrezzatura", oreLibere: "Ore / ferie / permesso", impegni: "Impegno personale", spese: "Altra spesa", giornate: "Apertura attività", presenze: "Presenza", comunicazioni: "Lettera", cantieri: "Cantiere", costiCantiere: "Spesa di cantiere", impostazioni: "Impostazioni", config: "Impostazioni"};
 const AZ = {crea: ["➕", "ha creato", "ok"], modifica: ["✏️", "ha modificato", ""], elimina: ["🗑️", "ha eliminato", "bad"], ripristina: ["♻️", "ha ripristinato", "ok"]};
 let CEST = {cestino: null, registro: null, carica: false};
 async function caricaCestino(){
