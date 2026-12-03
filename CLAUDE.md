@@ -94,6 +94,9 @@ in italiano semplice, senza gergo tecnico.
 - Cliente scritto a mano nei preventivi: in `formPreventivo` (clienteId vuoto = `CLI_A_MANO`, campi nuovoNome/nuovoCognome/…) e nel preventivatore
   (`data-qcli` = "__mano", campi `data-qnuovo` → `QT.nuovo`, `clienteTmp` per l'anteprima PDF): al salvataggio `creaClienteAMano()` lo crea in rubrica
   (nome = "Nome Cognome", `nomeProprio`, `cognome`, `recente: true`). Prova `test/prova-cliente-a-mano.js`.
+- Scheda preventivo (`detPreventivo`): 👁 `anteprimaPrev(p)` (finestra aperta subito, poi blob del PDF) e ✉️ `inviaPrevMail(p)`: email (salvata nel cliente
+  se cambia), oggetto, messaggio; PDF già pronto all'apertura; `navigator.share` con il file (indirizzo copiato negli appunti), altrimenti scarica il PDF
+  + `mailLink`. Segna `inviatoA`/`inviatoIl` e stato Inviato. Prova `test/prova-prev-mail.js`.
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
   "Calendario pubblico" iCloud in `calendariFeed/impostazioni.icloudUrl`; `scripts/calendari.js` (workflow avvisi, ogni 10 min)

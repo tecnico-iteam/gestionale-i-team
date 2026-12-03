@@ -2363,6 +2363,53 @@ async function prevPdf(p, anteprima){
   try { await dl.save({filename: `Preventivo ${String(p.numero).replace("/", "-")} - ${cliName(p.clienteId).replace(/[\\/:*?"<>|]/g, "")}.pdf`, data: blob}); toast("PDF pronto: invialo con WhatsApp o Mail", 4000); if (p.stato === "Bozza") { try { await patch("preventivi", p.id, {stato: "Inviato"}); } catch(e){} } }
   catch(e) { if (e && e.code !== "declined") toast("Salvataggio non riuscito", 3500); }
 }
+// 👁 Anteprima del PDF del preventivo in una nuova scheda (se il telefono la blocca, lo scarica)
+async function anteprimaPrev(p){
+  const w = window.open("", "_blank"); // aperta subito, dentro il tocco, così il telefono non la blocca
+  const blob = await prevPdf(p, true); if (!blob) { if (w) w.close(); return; }
+  const url = URL.createObjectURL(blob);
+  if (w) { w.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 120000); return; }
+  try { const dl = await claude.use("downloads"); await dl.save({filename: nomePdfPrev(p), data: blob}); } catch(err) { toast("Non riesco ad aprire il PDF"); }
+}
+const nomePdfPrev = p => `Preventivo ${String(p.numero).replace("/", "-")} - ${cliName(p.clienteId).replace(/[\\/:*?"<>|]/g, "")}.pdf`;
+// ✉️ Invia il preventivo per email col PDF allegato: si scrive (o corregge) l'indirizzo, che resta salvato nella scheda del cliente.
+// Telefono, Mac e PC Windows: si apre "Condividi" col PDF già allegato → scegli Mail / Outlook (l'indirizzo è già copiato: incollalo).
+// Dove "Condividi" non c'è: scarica il PDF e apre la mail già scritta all'indirizzo giusto, da allegare a mano.
+function inviaPrevMail(p){
+  const c = byId("clienti", p.clienteId) || {}, t = prevTot(p);
+  let blob = null; const pronto = prevPdf(p, true).then(b => (blob = b));
+  const testo = `Gentile ${c.nome || "Cliente"},\n\ncome d'accordo le inviamo in allegato il preventivo n. ${p.numero}${p.oggetto ? " per " + p.oggetto : ""}, per un totale di ${eur(t.tot)} IVA inclusa.\n\nRestiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti\n${AZIENDA.ragione}\nTel. ${AZIENDA.tel}`;
+  openForm({title: "✉️ Invia il preventivo n. " + p.numero, values: {email: c.email || "", oggetto: `Preventivo n. ${p.numero} - ${AZIENDA.nome}`, testo, salva: true},
+    fields: [
+      {k:"email", label:"Email del cliente", type:"email", req:true, ph:"nome@esempio.it"},
+      {k:"salva", label:"Salva questo indirizzo nella scheda del cliente", type:"checkbox", show: v => (v.email || "").trim() && (v.email || "").trim() !== (c.email || "")},
+      {k:"oggetto", label:"Oggetto"},
+      {k:"testo", label:"Messaggio", type:"textarea", rows:8},
+      {k:"nota", type:"info", html: () => `<span class="m">Il PDF del preventivo viene allegato da solo. Sul telefono o sul computer si apre «Condividi»: scegli <b>Mail</b> (o Outlook) e incolla l'indirizzo, che è già copiato.</span>`}
+    ],
+    saveLabel: "✉️ Invia",
+    onSave: async v => {
+      const to = (v.email || "").trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast("Controlla l'indirizzo email", 3000); throw new Error("email"); }
+      if (!blob) await pronto; if (!blob) throw new Error("pdf");
+      const file = new File([blob], nomePdfPrev(p), {type: "application/pdf"});
+      let fatto = false;
+      if (navigator.canShare && navigator.canShare({files: [file]})) {
+        try { navigator.clipboard && navigator.clipboard.writeText(to).catch(() => {}); } catch(err){}
+        try { await navigator.share({files: [file], title: v.oggetto, text: v.testo}); fatto = true; }
+        catch(err) { if (err && err.name === "AbortError") { toast("Invio annullato", 2500); throw err; } }
+      }
+      if (!fatto) {
+        try { const dl = await claude.use("downloads"); await dl.save({filename: file.name, data: blob}); } catch(err){}
+        location.href = mailLink(to, v.oggetto, v.testo + "\n\n(in allegato: " + file.name + ")");
+        toast("Si apre la mail già scritta: allega il PDF appena scaricato (" + file.name + ")", 7000);
+      }
+      if (v.salva && c.id && to !== (c.email || "")) { try { await patch("clienti", c.id, {email: to}); } catch(err){} }
+      const agg = {inviatoA: to, inviatoIl: new Date().toISOString(), ...(p.stato === "Bozza" || !p.stato ? {stato: "Inviato"} : {})};
+      try { await patch("preventivi", p.id, agg); } catch(err){}
+      document.querySelectorAll(".ov").forEach(o => o.remove()); setTimeout(() => detPreventivo({...(byId("preventivi", p.id) || p), ...agg}), 100);
+    }
+  });
+}
 function detPreventivo(p){
   const t = prevTot(p), c = byId("clienti", p.clienteId);
   const ov = modal(`<div class="m" style="margin-bottom:8px"><b style="color:var(--ink)">${esc(AZIENDA.nome)}</b> · P.IVA ${esc(AZIENDA.piva)} · Sede legale ${esc(AZIENDA.legale)} · Sede operativa ${esc(AZIENDA.operativa)} · Tel. ${esc(AZIENDA.tel)} · ${esc(AZIENDA.email)}</div><div class="row"><h2 style="flex:1">Preventivo n. ${esc(p.numero)}</h2><span class="chip">${esc(p.stato || "Bozza")}</span></div>
@@ -2375,12 +2422,15 @@ function detPreventivo(p){
     ${p.note ? `<p class="m">${esc(p.note)}</p>` : ""}
     ${ui.modo === "ufficio" ? (() => { const m = marginePrev(p); return m.note ? `<div class="info" style="margin-top:8px">📈 Margine stimato (solo ufficio): ${margChip(m.margine, m.imp)} · costo ${eur(m.costo)} su ${m.note} voci di ${m.tot}</div>` : ""; })() : ""}
     ${p.firmaCliente ? `<p class="m" style="margin:6px 0 2px">Accettato e firmato da ${esc(p.firmatoDa || "cliente")} il ${esc(fdt(p.firmatoIl))}</p><img src="${esc(p.firmaCliente)}" style="max-width:220px;border:1px solid var(--line);border-radius:8px;background:#fff">` : ""}
-    <div class="acts"><button class="btn" data-a="edit">Modifica</button><button class="btn" data-a="pdf">📄 PDF</button><button class="btn" data-a="copy">Copia testo</button>${(p.righe || []).some(r => r.img) ? `<button class="btn" data-a="show">🖼 Mostra prodotti</button>` : ""}${waBtn(c?.telefono, `Buongiorno ${c?.nome || ""}, le inviamo il preventivo n. ${p.numero}${p.oggetto ? " per " + p.oggetto : ""}: totale ${eur(t.tot)} IVA inclusa. Le mando il PDF qui di seguito. ${AZIENDA.nome}`)}<span class="sp"></span>
+    ${p.inviatoIl ? `<p class="m" style="margin:6px 0 0">✉️ Inviato per email a ${esc(p.inviatoA || "")} il ${esc(fdt(p.inviatoIl))}</p>` : ""}
+    <div class="acts"><button class="btn" data-a="edit">Modifica</button><button class="btn" data-a="ant">👁 Anteprima PDF</button><button class="btn" data-a="pdf">📄 Scarica PDF</button><button class="btn pri" data-a="mail">✉️ Invia per email</button><button class="btn" data-a="copy">Copia testo</button>${(p.righe || []).some(r => r.img) ? `<button class="btn" data-a="show">🖼 Mostra prodotti</button>` : ""}${waBtn(c?.telefono, `Buongiorno ${c?.nome || ""}, le inviamo il preventivo n. ${p.numero}${p.oggetto ? " per " + p.oggetto : ""}: totale ${eur(t.tot)} IVA inclusa. Le mando il PDF qui di seguito. ${AZIENDA.nome}`)}<span class="sp"></span>
     ${p.stato !== "Accettato" ? `<button class="btn" data-a="firma">✍️ Firma cliente</button><button class="btn ok" data-a="acc">Accettato</button>` : (ui.modo === "ufficio" ? `<button class="btn" data-a="ord">📦 Ordina materiale</button><button class="btn pri" data-a="fat">Crea fattura</button>` : "")}</div>`);
   ov.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     if (a === "edit") formPreventivo(p);
     if (a === "pdf") prevPdf(p);
+    if (a === "ant") anteprimaPrev(p);
+    if (a === "mail") inviaPrevMail(p);
     if (a === "firma") firmaPreventivo(p);
     if (a === "show") showProducts((p.righe || []).map(r => ({img: r.img, descrizione: r.descrizione, potenza: r.potenza, prezzo: r.prezzo, qta: r.qta})), "Preventivo n. " + p.numero);
     if (a === "acc") { await patch("preventivi", p.id, {stato: "Accettato"}); closeModal(); toast("Preventivo accettato"); }
