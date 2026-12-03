@@ -91,6 +91,9 @@ in italiano semplice, senza gergo tecnico.
   `impegniDi(d, tec)`, `impCard`/`impChip`, persone da `dipendenti()` (tecnici + postazioni). Nel Calendario, `giornoPopup`, `settimanaTec` e pagina del tecnico;
   avviso in `formIntervento` (`impInfoTec`). Con `permesso` crea `oreLibere/imp-{id}` (Permesso, ore = durata). Regole: ufficio tutto, il dipendente i suoi (`mieOre`),
   anche cancellare; in `NO_REGISTRO`. Prova `test/prova-impegni.js`.
+- Cliente scritto a mano nei preventivi: in `formPreventivo` (clienteId vuoto = `CLI_A_MANO`, campi nuovoNome/nuovoCognome/…) e nel preventivatore
+  (`data-qcli` = "__mano", campi `data-qnuovo` → `QT.nuovo`, `clienteTmp` per l'anteprima PDF): al salvataggio `creaClienteAMano()` lo crea in rubrica
+  (nome = "Nome Cognome", `nomeProprio`, `cognome`, `recente: true`). Prova `test/prova-cliente-a-mano.js`.
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
   "Calendario pubblico" iCloud in `calendariFeed/impostazioni.icloudUrl`; `scripts/calendari.js` (workflow avvisi, ogni 10 min)

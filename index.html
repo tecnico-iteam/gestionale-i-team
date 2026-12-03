@@ -817,12 +817,25 @@ function formRapportino(x){
     }
   });
 }
+// Cliente scritto a mano nei preventivi (nome e cognome): lo crea nella rubrica e restituisce l'id
+const nomeCompleto = (n, c) => [String(n || "").trim(), String(c || "").trim()].filter(Boolean).join(" ");
+async function creaClienteAMano(d){
+  const nome = nomeCompleto(d.nome, d.cognome); if (!nome) return "";
+  const id = await save("clienti", null, {nome, nomeProprio: String(d.nome || "").trim(), cognome: String(d.cognome || "").trim(), telefono: d.tel || "", email: d.email || "",
+    indirizzo: d.ind || "", citta: d.citta || "", cap: "", tipo: "Privato", recente: true, ultimoMs: Date.now(), creatoDa: chiSono() || "", note: "Inserito a mano da un preventivo"});
+  toast("👤 " + nome + " salvato in rubrica", 3000); return id;
+}
+const CLI_A_MANO = "✏️ Cliente nuovo: scrivo nome e cognome a mano";
 function formPreventivo(p = {}){
   const y = new Date().getFullYear();
   const nextN = () => { const ns = S.preventivi.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n)); return (ns.length ? Math.max(...ns) + 1 : 1) + "/" + y; };
   openForm({ title: p.id ? "Preventivo " + (p.numero || "") : "Nuovo preventivo", values: p,
     fields: [
-      {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(undefined, v && v.clienteId), req:true},
+      {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(CLI_A_MANO, v && v.clienteId), rerender:true},
+      {k:"nuovoInfo", type:"info", show: v => !v.clienteId, html: () => `<span class="m">Cliente nuovo: scrivi nome e cognome, viene salvato da solo in rubrica.</span>`},
+      {k:"nuovoNome", label:"Nome", show: v => !v.clienteId, half:true, ph:"es. Mario"}, {k:"nuovoCognome", label:"Cognome", show: v => !v.clienteId, half:true, ph:"es. Rossi"},
+      {k:"nuovoTel", label:"Telefono", type:"tel", show: v => !v.clienteId, half:true}, {k:"nuovoEmail", label:"Email", type:"email", show: v => !v.clienteId, half:true},
+      {k:"nuovoInd", label:"Indirizzo", show: v => !v.clienteId, half:true}, {k:"nuovoCitta", label:"Città", show: v => !v.clienteId, half:true},
       {k:"numero", label:"Numero", def: nextN, half:true}, {k:"data", label:"Data", type:"date", def: today, half:true},
       {k:"oggetto", label:"Oggetto", ph:"es. Fornitura e posa climatizzatore dual split"},
       {k:"righe", label:"Voci", type:"rows", addLabel:"Aggiungi voce", def: () => [{descrizione:"", qta:1, prezzo:""}], newRow: () => ({descrizione:"", qta:1, prezzo:""}),
@@ -834,7 +847,10 @@ function formPreventivo(p = {}){
       {k:"validita", label:"Validità (giorni)", type:"number", def:30, half:true},
       {k:"note", label:"Condizioni / note", type:"textarea", ph:"Tempi, pagamento, detrazioni fiscali, esclusioni…"}
     ],
-    onSave: async v => { const im = {}; (p.righe || []).forEach(r => { if (r.img) im[r.descrizione] = {img: r.img, potenza: r.potenza || ""}; }); v.righe = (v.righe || []).filter(r => (r.descrizione || "").trim() || num(r.prezzo)).map(r => im[r.descrizione] ? {...r, ...im[r.descrizione]} : r); await save("preventivi", p.id, v); toast("Preventivo salvato"); render(); },
+    onSave: async v => { if (!v.clienteId) { if (!nomeCompleto(v.nuovoNome, v.nuovoCognome)) { toast("Scegli il cliente oppure scrivi nome e cognome", 3500); throw new Error("manca cliente"); }
+        v.clienteId = await creaClienteAMano({nome: v.nuovoNome, cognome: v.nuovoCognome, tel: v.nuovoTel, email: v.nuovoEmail, ind: v.nuovoInd, citta: v.nuovoCitta}); }
+      ["nuovoInfo", "nuovoNome", "nuovoCognome", "nuovoTel", "nuovoEmail", "nuovoInd", "nuovoCitta"].forEach(k => delete v[k]);
+      const im = {}; (p.righe || []).forEach(r => { if (r.img) im[r.descrizione] = {img: r.img, potenza: r.potenza || ""}; }); v.righe = (v.righe || []).filter(r => (r.descrizione || "").trim() || num(r.prezzo)).map(r => im[r.descrizione] ? {...r, ...im[r.descrizione]} : r); await save("preventivi", p.id, v); toast("Preventivo salvato"); render(); },
     onDelete: p.id && puoEliminare() ? async () => { await remove("preventivi", p.id); closeModal(); render(); } : null
   });
 }
@@ -2302,7 +2318,7 @@ async function prevPdf(p, anteprima){
   toast(anteprima ? "Preparo l'anteprima…" : "Preparo il PDF…", 30000);
   let blob;
   try {
-    const {jsPDF} = await loadJsPDF(); const t = prevTot(p), c = byId("clienti", p.clienteId) || {};
+    const {jsPDF} = await loadJsPDF(); const t = prevTot(p), c = byId("clienti", p.clienteId) || p.clienteTmp || {};
     const doc = new jsPDF({unit: "mm", format: "a4"}); const W = 210, M = 15; let y = 12; const blue = [52, 114, 194];
     const need = h => { if (y + h > 280) { doc.addPage(); y = 16; } };
     y = cartaIntestata(doc, W, M, y);
@@ -2841,7 +2857,8 @@ function vCalc(){
   const righe = QT.righe;
   return `${!LISTINO.length ? `<div class="banner warn">Il listino è vuoto. Vai su <b>Listino</b> e importalo per cercare i prodotti General Fujitsu.</div>` : ""}
   <div class="card">
-    <div class="f"><label class="lb">Cliente</label><select data-qcli>${cliOpts(undefined, QT.clienteId).map(([v, l]) => `<option value="${esc(v)}" ${QT.clienteId === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    <div class="f"><label class="lb">Cliente</label><select data-qcli>${[["", "— Seleziona cliente —"], ["__mano", CLI_A_MANO], ...cliOpts(undefined, QT.clienteId).slice(1)].map(([v, l]) => `<option value="${esc(v)}" ${QT.clienteId === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    ${QT.clienteId === "__mano" ? `<div class="m" style="margin:-4px 0 6px">Cliente nuovo: quando crei il preventivo viene salvato da solo in rubrica.</div><div class="row wrap" style="gap:8px;margin-bottom:10px">${[["nome", "Nome", "es. Mario"], ["cognome", "Cognome", "es. Rossi"], ["tel", "Telefono", ""], ["email", "Email", ""], ["ind", "Indirizzo", ""], ["citta", "Città", ""]].map(([k, lb, ph]) => `<div class="f" style="flex:1;min-width:140px;margin:0"><label class="lb">${lb}</label><input data-qnuovo="${k}" value="${esc((QT.nuovo || {})[k] || "")}" placeholder="${ph}"></div>`).join("")}</div>` : ""}
     <div class="f" style="margin:0"><label class="lb">Oggetto</label><input data-qobj value="${esc(QT.oggetto)}" placeholder="es. Fornitura e posa dual split General Fujitsu"></div>
   </div>
   <h3>Aggiungi prodotti dal listino</h3>
@@ -2872,7 +2889,7 @@ function vCalc(){
   <div class="acts">${righe.length ? `<button class="btn bad" data-a="qclear">Svuota</button>` : ""}<span class="sp"></span><button class="btn" data-a="qprev" ${righe.length ? "" : "disabled"}>👁 Anteprima</button><button class="btn pri" data-a="qsave" ${righe.length ? "" : "disabled"}>Crea preventivo</button></div>`;
 }
 function qtBuild(numero){
-  return {clienteId: QT.clienteId, numero, data: today(), oggetto: QT.oggetto, iva: QT.iva, sconto: 0, stato: "Bozza", validita: 30, note: QT.note,
+  return {clienteId: QT.clienteId, ...(QT.clienteId === "__mano" ? {clienteTmp: {nome: nomeCompleto((QT.nuovo || {}).nome, (QT.nuovo || {}).cognome), indirizzo: (QT.nuovo || {}).ind || "", citta: (QT.nuovo || {}).citta || "", telefono: (QT.nuovo || {}).tel || "", email: (QT.nuovo || {}).email || ""}} : {}), numero, data: today(), oggetto: QT.oggetto, iva: QT.iva, sconto: 0, stato: "Bozza", validita: 30, note: QT.note,
     creatoDa: ui.modo === "comm" ? ui.comm : (ui.modo === "tecnico" ? ui.tecnico : (ui.uff || "Ufficio")), righe: QT.righe.map(r => ({descrizione: (r.codice && !r.descrizione.includes(r.codice.split("+")[0]) ? r.codice + " - " : "") + r.descrizione + (r.unita === "ore" ? ` (${num(r.qta)} h × ${eur(r.listino)})` : r.unita === "giorni" ? ` (${num(r.qta)} gg × ${eur(r.listino)})` : ""), qta: num(r.qta) || 1, prezzo: r2(rowNet(r)), ...(r.img ? {img: r.img, potenza: r.potenza || ""} : {}), ...(r.codice ? {codice: r.codice} : {}), ...(num(r.costo) ? {costo: num(r.costo)} : {}), ...(r.marca ? {marca: r.marca} : {}), ...(r.unita ? {unita: r.unita} : {})})), daPreventivatore: true};
 }
 // foto di una voce del preventivo: ridotta e salvata nella voce stessa
@@ -2911,8 +2928,10 @@ function qtAnteprima(){
   });
 }
 async function qtCreate(){
-  if (!QT.clienteId) { toast("Scegli il cliente"); return; }
+  if (!QT.clienteId) { toast("Scegli il cliente oppure scrivi nome e cognome di uno nuovo", 4000); return; }
   if (!QT.righe.length) return;
+  if (QT.clienteId === "__mano") { const n = QT.nuovo || {}; if (!nomeCompleto(n.nome, n.cognome)) { toast("Scrivi nome e cognome del cliente", 3500); return; }
+    QT.clienteId = await creaClienteAMano(n); QT.nuovo = {}; qtSave(); }
   const y = new Date().getFullYear();
   const ns = S.preventivi.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n));
   const p = qtBuild((ns.length ? Math.max(...ns) + 1 : 1) + "/" + y);
@@ -2925,12 +2944,13 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.dataset.qf) { const r = QT.righe[+t.dataset.qr]; if (!r) return; r[t.dataset.qf] = t.dataset.qf === "descrizione" ? t.value : t.value.replace(",", "."); qtSave(); const rt = document.querySelector(`[data-qrt="${t.dataset.qr}"]`); if (rt) rt.textContent = eur(rowNet(r) * num(r.qta)); const tt = $("#qtot"); if (tt) tt.innerHTML = qtTotHtml(); }
   else if (t.hasAttribute && t.hasAttribute("data-qobj")) { QT.oggetto = t.value; qtSave(); }
+  else if (t.dataset && t.dataset.qnuovo) { QT.nuovo = {...(QT.nuovo || {}), [t.dataset.qnuovo]: t.value}; qtSave(); }
   else if (t.hasAttribute && t.hasAttribute("data-qnote")) { QT.note = t.value; qtSave(); }
 });
 document.addEventListener("change", async e => {
   const t = e.target;
   if (t.dataset && t.dataset.qimg !== undefined && t.files && t.files[0] && !t.closest(".ov")) { try { QT.righe[+t.dataset.qimg].img = await fotoRidotta(t.files[0]); qtSave(); render(); toast("Foto cambiata"); } catch(err) { toast("Non riesco a leggere la foto"); } return; }
-  if (t.hasAttribute && t.hasAttribute("data-qcli")) { QT.clienteId = t.value; qtSave(); }
+  if (t.hasAttribute && t.hasAttribute("data-qcli")) { const era = QT.clienteId; QT.clienteId = t.value; qtSave(); if (era === "__mano" || t.value === "__mano") render(); }
   if (t.hasAttribute && t.hasAttribute("data-magforn")) { ui.magForn = t.value; render(); }
   if (t.hasAttribute && t.hasAttribute("data-qbrand")) { ui.qBrand = t.value; ui.qCat = ""; render(); }
   if (t.hasAttribute && t.hasAttribute("data-qcat")) { ui.qCat = t.value; render(); }
