@@ -33,16 +33,19 @@ async function unisciPreventivi({db, preventivi, media = {}, prova = false, log 
   if (prova) return {prova: true, gest: gest.length, conflitti: conflitti.length, nuoviCli: nuoviCli.size};
   const reg = async (col, docId, azione, campi, titolo) => db.collection("registro").add({col, docId, azione, titolo: titolo || "Archivio preventivi", campi, chi: "Claude (archivio preventivi)", il: ora.toISOString()});
   // 1) preventivi del gestionale con lo stesso numero: rinominati come deciso (es. 5/2026 → 109/2026) o messi in coda dopo l'archivio
-  let coda = Math.max(...voci.map(v => numInt(v.numero)), ...gest.map(p => numInt(p.numero)).filter(n => n > 0 && fatti.length), 0), rinumerati = 0;
   const regole = preventivi.esistenti || {};
+  let coda = Math.max(...voci.map(v => numInt(v.numero)), ...Object.values(regole).map(numInt), ...gest.map(p => numInt(p.numero)).filter(n => n > 0 && fatti.length), 0), rinumerati = 0;
   for (const p of gest.filter(p => !p.numeroPrima).sort((a, b) => (a.data || "").localeCompare(b.data || "") || numInt(a.numero) - numInt(b.numero))) {
     const r = regole[p.numero]; let nuovo = null;
+    if (r === "cestino") { // nel cestino del gestionale (ripristinabile da Gestione → Cestino), poi tolto
+      const {id, ...dati} = p; await db.collection("cestino").doc("prev-" + id).set({col: "preventivi", docId: id, dati, titolo: "Preventivo n. " + p.numero, chi: "Claude (archivio preventivi)", il: ora.toISOString()});
+      await db.collection("preventivi").doc(id).delete(); await reg("preventivi", id, "elimina", [], "Preventivo n. " + p.numero + " nel cestino"); rinumerati++; continue; }
     if (r && r !== "rinumera") nuovo = r; else if (occupati.has(String(p.numero)) || r === "rinumera") nuovo = (++coda) + "/" + anno;
     if (!nuovo || nuovo === p.numero) continue;
     if (regole[p.numero] && regole[p.numero] !== "rinumera") { // è lo stesso preventivo dell'archivio: tengo quello del gestionale e tolgo il doppione dall'archivio
-      const i = voci.findIndex(v => v.numero === nuovo); if (i >= 0) { const v = voci[i]; voci.splice(i, 1);
-        const docs = (v.docs || []).map(d => media[d.media] ? {id: media[d.media].id, url: media[d.media].url, nome: d.nome, tipo: d.tipo || "application/pdf"} : null).filter(Boolean);
-        await db.collection("preventivi").doc(p.id).set({numero: nuovo, numeroPrima: p.numero, ...(docs.length ? {documenti: [...(p.documenti || []), ...docs]} : {})}, {merge: true}); }
+      const i = voci.findIndex(v => v.numero === nuovo), v = i >= 0 ? voci.splice(i, 1)[0] : null;
+      const docs = ((v && v.docs) || []).map(d => media[d.media] ? {id: media[d.media].id, url: media[d.media].url, nome: d.nome, tipo: d.tipo || "application/pdf"} : null).filter(Boolean);
+      await db.collection("preventivi").doc(p.id).set({numero: nuovo, numeroPrima: p.numero, ...(docs.length ? {documenti: [...(p.documenti || []), ...docs]} : {})}, {merge: true});
     } else await db.collection("preventivi").doc(p.id).set({numero: nuovo, numeroPrima: p.numero}, {merge: true});
     await reg("preventivi", p.id, "modifica", ["numero"], "Rinumerato " + p.numero + " → " + nuovo); rinumerati++;
   }
