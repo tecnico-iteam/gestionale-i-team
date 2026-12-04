@@ -253,6 +253,7 @@ nav.tabs button.on svg{background:var(--pri-2);border-radius:12px;padding:3px 10
 .tecpage .card .btn.big{padding:10px}.tecpage h3{margin:12px 0 6px}}
 .orario{border-color:#c9bdfb}.orario-g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.orario-g label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
 .orario-g input{font-size:16px;padding:8px 4px;min-width:0;width:100%;box-sizing:border-box}.orario-g{grid-template-columns:1.2fr 1.2fr .9fr!important}.xls tr.manca td{background:#fff7e0!important}
+input[type=color][data-k]{height:46px;padding:4px 6px;cursor:pointer;background:#fff}
 .card .xls-wrap{width:auto;min-width:0;max-width:100%;left:0;transform:none}
 </style>
 </head>
@@ -2462,7 +2463,10 @@ function vMagazzino(){
 
 // ---------- calendario ----------
 const TEC_COL = ["#3472c2","#ee2332","#1c8a55","#b26a00","#7b3fb8","#0f8b8d","#c2417a","#5a6b2f"];
-const tecColor = n => { if (!n) return "#8a99a6"; const l = dipendenti(); const i = l.findIndex(x => sameTec(x, n)); return TEC_COL[(i < 0 ? 0 : i) % TEC_COL.length]; };
+// colore del tecnico: quello scelto in 👷 Tecnici (campo colore), altrimenti uno della tavolozza in ordine
+const TEC_SCELTA = ["#3472c2","#0ea5e9","#6c4cf1","#7b3fb8","#c2417a","#ee2332","#ff6b4a","#b26a00","#eab308","#1c8a55","#22c55e","#0f8b8d","#5a6b2f","#475569"];
+const tecColor = n => { if (!n) return "#8a99a6"; const t = TEC().find(x => sameTec(x.nome, n)); if (t && /^#[0-9a-f]{6}$/i.test(t.colore || "")) return t.colore;
+  const l = dipendenti(); const i = l.findIndex(x => sameTec(x, n)); return TEC_COL[(i < 0 ? 0 : i) % TEC_COL.length]; };
 const monStart = d => { const x = new Date(d + "T12:00:00"); const wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return iso(x); };
 function vCalendario(fixedTec){
   ui.calFixed = fixedTec || "";
@@ -2511,7 +2515,7 @@ function vCalendario(fixedTec){
   <div class="calnav"><button class="btn sm" data-calmv="-1">‹</button><b>${esc(head)}</b><button class="btn sm" data-calmv="1">›</button><button class="btn sm" data-calmv="0">Oggi</button></div>
   ${fixedTec ? "" : `<select class="search" data-caltec><option value="">Tutti i tecnici</option><option value="-" ${ui.calTec === "-" ? "selected" : ""}>Da assegnare</option>${tl.map(n => `<option ${sameTec(n, ui.calTec) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`}
   ${grid}
-  ${!fixedTec && tl.length ? `<div class="legend">${tl.map(n => `<span><i style="background:${tecColor(n)}"></i>${esc(n)}</span>`).join("")}<span><i style="background:#8a99a6"></i>Da assegnare</span></div>` : ""}
+  ${!fixedTec && tl.length ? `<div class="legend">${tl.map(n => `<span ${ui.modo === "ufficio" ? `data-tecol="${esc(n)}" title="Tocca per cambiare il colore" style="cursor:pointer"` : ""}><i style="background:${tecColor(n)}"></i>${esc(n)}</span>`).join("")}<span><i style="background:#8a99a6"></i>Da assegnare</span></div>` : ""}
   ${ui.calView === "mese" ? `<div class="list-date" style="font-size:15px;color:var(--ink)">${esc(fdl(ui.calSel).replace(/^./, c => c.toUpperCase()))}</div>
   ${selI.map(e => impCard(e, !!fixedTec)).join("")}
   ${selL.length ? selL.map(x => intCard(x, {noTec: !!fixedTec, addr: !!fixedTec, giorno: ui.calSel}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : selI.length ? "" : `<div class="empty">Nessun intervento in questo giorno.</div>`}
@@ -3297,20 +3301,30 @@ async function saveTecnici(list){
   try { await db.doc("config/impostazioni").set({tecnici: list}, {merge: true}); }
   catch(e) { writeErr(e); throw e; }
 }
+document.addEventListener("click", e => {
+  const sw = e.target.closest("[data-colsw]");
+  if (sw) { const inp = sw.closest(".dlg, form, .ov")?.querySelector('[data-k="colore"]'); if (inp) { inp.value = sw.dataset.colsw; inp.dispatchEvent(new Event("input", {bubbles: true})); inp.dispatchEvent(new Event("change", {bubbles: true})); } return; }
+  const lg = e.target.closest("[data-tecol]");
+  if (lg && ui.modo === "ufficio") { const i = TEC().findIndex(x => sameTec(x.nome, lg.dataset.tecol)); if (i >= 0) formTecnico(TEC()[i], i); else toast("Il colore si sceglie per i tecnici in 👷 Tecnici"); }
+});
 function nextTecCode(){ const n = TEC().map(t => parseInt(String(t.codice || "").replace(/\D/g, ""))).filter(x => !isNaN(x)); return "T" + String((n.length ? Math.max(...n) : 0) + 1).padStart(2, "0"); }
 function vTecnici(){
   const l = TEC();
   const open = n => S.interventi.filter(x => haTec(x, n) && x.stato !== "Completato" && x.stato !== "Annullato").length;
   const ov = modal(`<div class="row"><h2 style="flex:1">👷 Tecnici</h2><button class="btn pri sm" data-t="new">+ Nuovo tecnico</button></div>
     <p class="m" style="margin-top:0">Ogni tecnico entra nel gestionale con il suo codice. Il codice serve a riconoscerlo, non è una password: per la sicurezza contano gli inviti dal menu Condividi.</p>
-    ${l.length ? l.map((t, i) => `<div class="card row" style="gap:10px"><span class="chip pri" style="font-size:14px;font-weight:700;letter-spacing:1px">${esc(t.codice || "—")}</span><div class="sp"><div class="t">${esc(t.nome)}</div><div class="m">${esc([t.telefono, open(t.nome) + " lavori aperti"].filter(Boolean).join(" · "))}</div>${t.patentino || t.patScad ? `<div class="m">F-gas ${esc(t.patentino || "")}${t.patScad ? ` · <b style="color:${t.patScad < today() ? "var(--bad)" : t.patScad <= addDays(today(), 60) ? "var(--warn)" : "var(--ok)"}">scade ${esc(fd(t.patScad))}</b>` : ""}</div>` : `<div class="m" style="color:var(--warn)">Patentino F-gas non inserito</div>`}</div><button class="btn sm" data-t="edit" data-i="${i}">Modifica</button></div>`).join("") : `<div class="empty">Nessun tecnico. Aggiungi il primo con "+ Nuovo tecnico".</div>`}
+    ${l.length ? l.map((t, i) => `<div class="card row" style="gap:10px;border-left:6px solid ${tecColor(t.nome)}"><span class="chip pri" style="font-size:14px;font-weight:700;letter-spacing:1px;background:${tecColor(t.nome)};color:#fff">${esc(t.codice || "—")}</span><div class="sp"><div class="t">${esc(t.nome)}</div><div class="m">${esc([t.telefono, open(t.nome) + " lavori aperti"].filter(Boolean).join(" · "))}</div>${t.patentino || t.patScad ? `<div class="m">F-gas ${esc(t.patentino || "")}${t.patScad ? ` · <b style="color:${t.patScad < today() ? "var(--bad)" : t.patScad <= addDays(today(), 60) ? "var(--warn)" : "var(--ok)"}">scade ${esc(fd(t.patScad))}</b>` : ""}</div>` : `<div class="m" style="color:var(--warn)">Patentino F-gas non inserito</div>`}</div><button class="btn sm" data-t="edit" data-i="${i}">Modifica</button></div>`).join("") : `<div class="empty">Nessun tecnico. Aggiungi il primo con "+ Nuovo tecnico".</div>`}
     <div class="acts"><span class="sp"></span><button class="btn" data-t="close">Chiudi</button></div>`);
   ov.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; const a = b.dataset.t; if (a === "close") ov.remove(); if (a === "new") formTecnico(); if (a === "edit") formTecnico(TEC()[+b.dataset.i], +b.dataset.i); });
 }
 function formTecnico(t = {}, idx = -1){
-  openForm({ title: idx >= 0 ? "Modifica tecnico" : "Nuovo tecnico", values: {...t, codice: t.codice || nextTecCode()},
+  const usati = c => TEC().filter((x, i) => i !== idx && (x.colore || tecColor(x.nome)).toLowerCase() === c.toLowerCase()).map(x => primoNome(x.nome));
+  openForm({ title: idx >= 0 ? "Modifica tecnico" : "Nuovo tecnico", values: {...t, codice: t.codice || nextTecCode(), colore: t.colore || (t.nome ? tecColor(t.nome) : TEC_SCELTA.find(c => !usati(c).length) || TEC_SCELTA[0])},
     fields: [
       {k:"nome", label:"Nome e cognome", req:true},
+      {k:"colore", label:"Colore nel calendario (tocca un colore o scegline uno tuo)", type:"color", rerender:true},
+      {k:"tavolozza", type:"info", html: v => `<div class="row wrap" style="gap:8px">${TEC_SCELTA.map(c => { const u = usati(c); return `<button type="button" data-colsw="${c}" title="${esc(u.join(", ") || "libero")}" style="width:38px;height:38px;border-radius:50%;background:${c};border:${(v.colore || "").toLowerCase() === c ? "3px solid var(--ink,#222)" : "2px solid #fff"};box-shadow:0 0 0 1px #ccc;color:#fff;font-size:10px;font-weight:800;cursor:pointer">${u.length ? esc(u[0].slice(0, 3)) : ""}</button>`; }).join("")}</div>
+        ${usati(v.colore || "").length ? `<div class="m" style="margin-top:6px">⚠️ Questo colore è già di ${esc(usati(v.colore).join(", "))}: nel calendario non li distingueresti.</div>` : `<div class="m" style="margin-top:6px">Sui colori già presi c'è il nome di chi li usa.</div>`}`},
       {k:"codice", label:"Codice tecnico", req:true, half:true, ph:"es. T01"},
       {k:"telefono", label:"Telefono", type:"tel", half:true},
       {k:"ruolo", label:"Ruolo sul biglietto da visita", half:true, ph:"es. Tecnico installatore"},
@@ -3322,7 +3336,7 @@ function formTecnico(t = {}, idx = -1){
     onSave: async v => {
       const code = String(v.codice).trim().toUpperCase();
       if (TEC().some((x, i) => i !== idx && (x.codice || "").toUpperCase() === code)) { toast("Codice già usato da un altro tecnico"); throw new Error("dup"); }
-      const list = TEC().slice(); const item = {nome: v.nome.trim(), codice: code, telefono: v.telefono || "", ruolo: v.ruolo || "", email: String(v.email || "").trim().toLowerCase(), patentino: v.patentino || "", patScad: v.patScad || "", note: v.note || ""};
+      const list = TEC().slice(); const item = {nome: v.nome.trim(), codice: code, telefono: v.telefono || "", ruolo: v.ruolo || "", email: String(v.email || "").trim().toLowerCase(), patentino: v.patentino || "", patScad: v.patScad || "", note: v.note || "", colore: /^#[0-9a-f]{6}$/i.test(v.colore || "") ? v.colore : ""};
       if (idx >= 0) { const old = list[idx]; list[idx] = item; if (old.nome !== item.nome) { for (const x of S.interventi.filter(x => haTec(x, old.nome))) { try { await patch("interventi", x.id, sameTec(x.tecnico, old.nome) ? {tecnico: item.nome} : {tecnico2: item.nome}); } catch(e){} } } }
       else list.push(item);
       await saveTecnici(list); toast(`Tecnico salvato · codice ${code}`); setTimeout(vTecnici, 300);

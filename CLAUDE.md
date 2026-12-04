@@ -97,6 +97,8 @@ in italiano semplice, senza gergo tecnico.
 - Scheda preventivo (`detPreventivo`): 👁 `anteprimaPrev(p)` (finestra aperta subito, poi blob del PDF) e ✉️ `inviaPrevMail(p)`: email (salvata nel cliente
   se cambia), oggetto, messaggio; PDF già pronto all'apertura; `navigator.share` con il file (indirizzo copiato negli appunti), altrimenti scarica il PDF
   + `mailLink`. Segna `inviatoA`/`inviatoIl` e stato Inviato. Prova `test/prova-prev-mail.js`.
+- Colore dei tecnici: `tecColor(n)` usa `CFG.tecnici[i].colore` (scelto in `formTecnico`: campo color + tavolozza `TEC_SCELTA`, pulsanti `data-colsw`,
+  avviso se già usato), altrimenti `TEC_COL` in ordine. In ufficio la legenda del calendario (`data-tecol`) apre il tecnico. Prova `test/prova-colore-tecnico.js`.
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
   "Calendario pubblico" iCloud in `calendariFeed/impostazioni.icloudUrl`; `scripts/calendari.js` (workflow avvisi, ogni 10 min)
