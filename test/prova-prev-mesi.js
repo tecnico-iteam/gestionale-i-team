@@ -1,0 +1,30 @@
+// Prova: Preventivi → icone mese per mese, elenco del mese in ordine cronologico, scheda con 📎 originale e testo originale. Dati finti.
+const {chromium} = require('playwright'); const fs = require('fs'), http = require('http'), path = require('path');
+const srv = http.createServer((q, r) => { const f = path.join(process.cwd(), decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200); r.end(e ? '' : d); }); }).listen(8793);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await (await b.newContext({viewport: {width: 1300, height: 1100}})).newPage();
+  p.on('pageerror', e => errs.push(e.message));
+  await p.route(/^https:\/\//, r => r.fulfill({body: '', contentType: 'text/javascript'}));
+  await p.addInitScript({path: 'test/fbmock.js'});
+  await p.addInitScript(() => { window.__nextUser = {uid: 'u1', email: 'carone.t46@gmail.com', emailVerified: true, displayName: 'Tommaso Carone'};
+    const P = {}; const mk = (n, d, imp, st, doc) => P['p' + n.replace(/\W/g, '')] = {numero: n + '/2026', data: d, clienteId: 'c1', oggetto: 'Lavoro ' + n, righe: [{descrizione: 'x', qta: 1, prezzo: imp}], iva: '22', stato: st || 'Inviato', archivio: true, testoOriginale: 'Testo di prova del preventivo ' + n, documenti: doc ? [{url: 'https://x/a.pdf', nome: 'a.pdf'}] : []};
+    mk('3', '2026-01-12', 1000, 'Accettato', 1); mk('1', '2026-01-04', 500); mk('2', '2026-01-08', 700); mk('8 bis', '2026-02-12', 800); mk('8', '2026-02-12', 1200); mk('40', '2026-05-06', 2500); mk('109', '2026-11-30', 3680);
+    Object.assign(window.__store, {clienti: {c1: {nome: 'Cliente Prova'}}, preventivi: P, utenti: {u1: {email: 'carone.t46@gmail.com', nome: 'Tommaso Carone', ruolo: 'admin', attivo: true}}}); });
+  await p.route('**/firebase-config.js', r => r.fulfill({body: 'window.FIREBASE_CONFIG={apiKey:"x",projectId:"p"};', contentType: 'text/javascript'}));
+  await p.goto('http://localhost:8793/index.html'); await p.waitForTimeout(500); await p.click('#gGoogle'); await p.waitForTimeout(1000);
+  await p.click('[data-mode="ufficio"] >> nth=0').catch(() => {}); await p.waitForTimeout(300);
+  await p.click('[data-tab="documenti"]'); await p.waitForTimeout(300); await p.click('[data-doc="preventivi"]'); await p.waitForTimeout(400);
+  console.log('icone:', await p.$$eval('.mese-tile', l => l.map(x => x.innerText.replace(/\s+/g, ' ')).slice(0, 6)));
+  await p.click('[data-prevm="2026-01"]'); await p.waitForTimeout(300);
+  console.log('gennaio:', await p.$$eval('[data-prev]', l => l.map(x => x.querySelector('.t').innerText)));
+  await p.click('[data-prevm="2026-02"]'); await p.waitForTimeout(300);
+  console.log('febbraio:', await p.$$eval('[data-prev]', l => l.map(x => x.querySelector('.t').innerText)));
+  await p.click('[data-prevm="2026-01"]'); await p.waitForTimeout(300); await p.screenshot({path: '/tmp/prev-mesi.png'});
+  await p.click('[data-prev="p3"]'); await p.waitForTimeout(400);
+  console.log('scheda:', (await p.innerText('.ov')).replace(/\s+/g, ' ').match(/📎[^·]{0,30}|📄 Testo[^·]{0,30}/g));
+  await p.evaluate(() => document.querySelectorAll('.ov').forEach(o => o.remove()));
+  await p.click('[data-prevm="tutti"]'); await p.waitForTimeout(300);
+  console.log('tutti (titoli mesi):', await p.$$eval('#app b', l => l.map(x => x.innerText).filter(t => /📁/.test(t))));
+  console.log('errori', errs); await b.close(); srv.close();
+})();

@@ -3,14 +3,14 @@ name: Importazione sicura
 on:
   push:
     branches: [main]
-    paths: [importa/**, scripts/importa-sicuro.js, scripts/unisci-registro.js]
+    paths: [importa/**, scripts/importa-sicuro.js, scripts/unisci-registro.js, scripts/unisci-preventivi.js]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   importa:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

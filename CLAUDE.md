@@ -131,6 +131,11 @@ in italiano semplice, senza gergo tecnico.
 - Registro fatture → clienti: `scripts/unisci-registro.js` (chiamato da importa-sicuro.js se il pacchetto ha `registro: {righe: [{tipo, numero, data, cliente{…}, descrizione, impianto?}]}`):
   clienti trovati per P.IVA/CF/nome (anche parole invertite) → solo campi mancanti + `lavori[]` (storico) + recente; nuovi creati; fatture già presenti (stesso numero
   `normNum` e anno) collegate al cliente; impianti delle installazioni creati se mancano. Nel log solo numeri. Scheda cliente: `lavoriCliente()`. Prova `test/prova-unisci-registro.js`.
+- Archivio preventivi 2026: `scripts/unisci-preventivi.js` (pacchetto con `preventivi: {voci, esistenti}`; `prova: true` = solo controllo, chiave conservata):
+  id fisso `arch26-<numero>`, `archivio: true`, `dataStimata`, `testoOriginale`, `documenti[]` (PDF originali in media/), cliente trovato o creato; preventivi
+  del gestionale con lo stesso numero rinominati (`numeroPrima`). Prova `test/prova-unisci-preventivi.js`.
+- Preventivi mese per mese: `vPrevMesi()` (icone `.mese-tile` `data-prevm`, anno `data-preva`, `ui.prevM`/`ui.prevA`, `ordPrev`/`numPrev` per "8 bis"),
+  scheda con 📎 `documenti` e testo originale. `formPreventivo` salva `{...p, ...v}` (non perde firma, invio, allegati). Prova `test/prova-prev-mesi.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)

@@ -23,6 +23,9 @@ async function esegui({db, bucket, log = console.log}){
   const dec = crypto.createDecipheriv("aes-256-gcm", aes, Buffer.from(b.iv, "base64"));
   dec.setAuthTag(Buffer.from(b.tag, "base64"));
   const dati = JSON.parse(Buffer.concat([dec.update(Buffer.from(b.dati, "base64")), dec.final()]).toString("utf8"));
+  if (dati.prova && dati.preventivi) { // solo controllo: nessuna scrittura, la chiave resta per il caricamento vero
+    const {unisciPreventivi} = require("./unisci-preventivi.js"); await unisciPreventivi({db, preventivi: dati.preventivi, prova: true, log});
+    log("Solo prova: niente scritto, chiave conservata."); return {fase: "prova"}; }
   // file allegati → media/ con link di download come quelli dell'app
   const nuovi = {};
   for (const [vecchio, dataUrl] of Object.entries(dati.media || {})) {
@@ -47,6 +50,7 @@ async function esegui({db, bucket, log = console.log}){
       n++;
     }
   }
+  if (dati.preventivi) { const {unisciPreventivi} = require("./unisci-preventivi.js"); await unisciPreventivi({db, preventivi: dati.preventivi, media: nuovi, log}); }
   if (dati.registro) { const {unisciRegistro} = require("./unisci-registro.js"); await unisciRegistro({db, registro: dati.registro, log}); }
   await k.delete();
   log(`Importati ${n} elementi e ${Object.keys(nuovi).length} file. Chiave privata distrutta.`);
