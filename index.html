@@ -256,12 +256,15 @@ nav.tabs button.on svg{background:var(--pri-2);border-radius:12px;padding:3px 10
 input[type=color][data-k]{height:46px;padding:4px 6px;cursor:pointer;background:#fff}
 .card .xls-wrap{width:auto;min-width:0;max-width:100%;left:0;transform:none}
 /* festività italiane e domeniche nel calendario */
+.cal .d.we{background:#fff3d6}.cal .d.we:not(.sel){box-shadow:inset 0 0 0 1px #f3d28a}
+.cal .d.we:not(.today) .dn{color:#a86400;font-weight:800}
 .cal .d.dom:not(.today) .dn,.cal .d.festa:not(.today) .dn{color:#d93025;font-weight:800}
-.cal .d.festa{background:#ffeceb;box-shadow:inset 0 0 0 1px #f6b4ae}
+.cal .d.festa{background:#ffeceb}.cal .d.festa:not(.sel){box-shadow:inset 0 0 0 1px #f6b4ae}
 .cal .d.festa.out{opacity:.45}
 .cal .fest-lb{font-size:10px;line-height:1.15;color:#d93025;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sg.fe{background:#ffeceb}.sg.fe .sgh,.sg.dom .sgh{color:#d93025}
+.sg.we:not(.sel){background:#fff3d6}.sg.we .sgh{color:#a86400}.sg.fe:not(.sel){background:#ffeceb}.sg.fe .sgh,.sg.dom .sgh{color:#d93025}
 .sg .fest-lb{font-size:9px;line-height:1.1;color:#d93025;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-date.we{background:#fff3d6;color:#a86400;border-radius:8px;padding-left:8px}
 .list-date.festa{color:#d93025}
 </style>
 </head>
@@ -2482,6 +2485,7 @@ const FESTE_FISSE = {"01-01": "Capodanno", "01-06": "Epifania", "04-25": "Festa 
 const festa = d => { if (!d || d.length < 10) return ""; const md = d.slice(5, 10); if (FESTE_FISSE[md]) return FESTE_FISSE[md];
   const p = pasquaDi(+d.slice(0, 4)); if (d === p) return "Pasqua"; if (d === addDays(p, 1)) return "Lunedì dell'Angelo"; return ""; };
 const domenica = d => new Date(d + "T12:00:00").getDay() === 0;
+const weekend = d => [0, 6].includes(new Date(d + "T12:00:00").getDay());
 const TEC_COL = ["#3472c2","#ee2332","#1c8a55","#b26a00","#7b3fb8","#0f8b8d","#c2417a","#5a6b2f"];
 // colore del tecnico: quello scelto in 👷 Tecnici (campo colore), altrimenti uno della tavolozza in ordine
 const TEC_SCELTA = ["#3472c2","#0ea5e9","#6c4cf1","#7b3fb8","#c2417a","#ee2332","#ff6b4a","#b26a00","#eab308","#1c8a55","#22c55e","#0f8b8d","#5a6b2f","#475569"];
@@ -2511,7 +2515,7 @@ function vCalendario(fixedTec){
       if (k === 35 && d.slice(0, 7) !== ui.calM) break;
       const l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
       const fs = festa(d);
-      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""} ${fs ? "festa" : ""} ${domenica(d) ? "dom" : ""}" data-cald="${d}" ${fs ? `title="${esc(fs)}"` : ""}><span class="dn">${+d.slice(8)}</span>${fs ? `<span class="fest-lb">🇮🇹 ${esc(fs)}</span>` : ""}${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(x.tecnico)}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
+      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""} ${fs ? "festa" : ""} ${domenica(d) ? "dom" : ""} ${weekend(d) ? "we" : ""}" data-cald="${d}" ${fs ? `title="${esc(fs)}"` : ""}><span class="dn">${+d.slice(8)}</span>${fs ? `<span class="fest-lb">🇮🇹 ${esc(fs)}</span>` : ""}${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(x.tecnico)}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
       d = addDays(d, 1);
     }
     grid = `<div class="cal">${["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].map(x => `<div class="hd">${x}</div>`).join("")}${cells}</div>`;
@@ -2521,7 +2525,7 @@ function vCalendario(fixedTec){
     grid = "";
     for (let k = 0; k < 7; k++) {
       const d = addDays(ws, k), l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
-      grid += `<div class="list-date ${festa(d) || domenica(d) ? "festa" : ""}" style="${d === t ? "color:var(--pri)" : ""}">${esc(fdl(d))}${festa(d) ? ` · 🇮🇹 <b>${esc(festa(d))}</b>` : ""}${d === t ? " · oggi" : ""}${fixedTec ? "" : ` <button class="btn sm" style="float:right;padding:2px 8px" data-calnew="${d}">+</button>`}</div>`;
+      grid += `<div class="list-date ${weekend(d) ? "we" : ""} ${festa(d) || domenica(d) ? "festa" : ""}" style="${d === t ? "color:var(--pri)" : ""}">${esc(fdl(d))}${festa(d) ? ` · 🇮🇹 <b>${esc(festa(d))}</b>` : ""}${d === t ? " · oggi" : ""}${fixedTec ? "" : ` <button class="btn sm" style="float:right;padding:2px 8px" data-calnew="${d}">+</button>`}</div>`;
       grid += im.map(e => impCard(e, !!fixedTec)).join("");
       grid += l.length || im.length ? l.map(x => intCard(x, {noTec: !!fixedTec, giorno: d}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : `<div class="m" style="padding:2px 4px 6px">Nessun intervento</div>`;
       if (mn.length) grid += mn.map(i => `<div class="m" style="padding:0 4px 6px">🔧 Scade manutenzione: ${esc(cliName(i.clienteId))} · ${esc(impName(i))} <button class="btn sm" data-prog="${i.id}">Programma</button></div>`).join("");
