@@ -47,6 +47,7 @@ async function esegui({db, bucket, log = console.log}){
       n++;
     }
   }
+  if (dati.registro) { const {unisciRegistro} = require("./unisci-registro.js"); await unisciRegistro({db, registro: dati.registro, log}); }
   await k.delete();
   log(`Importati ${n} elementi e ${Object.keys(nuovi).length} file. Chiave privata distrutta.`);
   return {fase: "importato", n};

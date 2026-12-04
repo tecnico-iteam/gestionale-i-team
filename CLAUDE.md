@@ -128,6 +128,9 @@ in italiano semplice, senza gergo tecnico.
   Push senza `importa/pacchetto.enc` = crea chiave (privata in Storage `importa/`, pubblica nel log: `gh run view ID --log`); poi si cifra il JSON
   {collections, media: {idVecchio: dataUrl}} (RSA-OAEP sha256 + AES-256-GCM: {chiave, iv, tag, dati} base64), push in `importa/pacchetto.enc`
   → importa e distrugge la chiave. Poi togliere il file con commit "[skip ci]". Anche 👤 → Importa carica i `documenti[]` dai `media`.
+- Registro fatture → clienti: `scripts/unisci-registro.js` (chiamato da importa-sicuro.js se il pacchetto ha `registro: {righe: [{tipo, numero, data, cliente{…}, descrizione, impianto?}]}`):
+  clienti trovati per P.IVA/CF/nome (anche parole invertite) → solo campi mancanti + `lavori[]` (storico) + recente; nuovi creati; fatture già presenti (stesso numero
+  `normNum` e anno) collegate al cliente; impianti delle installazioni creati se mancano. Nel log solo numeri. Scheda cliente: `lavoriCliente()`. Prova `test/prova-unisci-registro.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)

@@ -3,7 +3,7 @@ name: Importazione sicura
 on:
   push:
     branches: [main]
-    paths: [importa/**, scripts/importa-sicuro.js]
+    paths: [importa/**, scripts/importa-sicuro.js, scripts/unisci-registro.js]
   workflow_dispatch:
 permissions:
   contents: read
