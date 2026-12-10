@@ -136,6 +136,9 @@ in italiano semplice, senza gergo tecnico.
   del gestionale con lo stesso numero rinominati (`numeroPrima`). Prova `test/prova-unisci-preventivi.js`.
 - Preventivi mese per mese: `vPrevMesi()` (icone `.mese-tile` `data-prevm`, anno `data-preva`, `ui.prevM`/`ui.prevA`, `ordPrev`/`numPrev` per "8 bis"),
   scheda con 📎 `documenti` e testo originale. `formPreventivo` salva `{...p, ...v}` (non perde firma, invio, allegati). Prova `test/prova-prev-mesi.js`.
+- Nome cliente scritto a mano sulle fatture: `fatture.clienteNome` (ragione sociale), mostrato da `nomeFat(f)` ovunque (elenchi, Tabella, Excel, scadenziario,
+  analisi); nella Tabella vendite colonna `clienteNome` scrivibile con suggerimenti `dl-clienti` (se uguale a un nome della rubrica → collega `clienteId`,
+  `cliDaNome`); nel modulo `formFattura` cliente della rubrica facoltativo + campo `clienteNome`; il modulo salva `{...f, ...v}`. Prova `test/prova-cliente-fattura.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)

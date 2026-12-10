@@ -367,6 +367,9 @@ const eur = n => (Number(n) || 0).toLocaleString("it-IT", {style:"currency", cur
 const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isNaN(n) ? 0 : n; };
 const byId = (c, id) => S[c].find(x => x.id === id);
 const cliName = id => byId("clienti", id)?.nome || "Cliente sconosciuto";
+// nome del cliente sulla fattura: quello scritto a mano (ragione sociale) se c'è, altrimenti quello della rubrica
+const nomeFat = f => String((f && f.clienteNome) || "").trim() || (f && f.clienteId ? cliName(f.clienteId) : "Cliente non indicato");
+const cliDaNome = n => { const k = String(n || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return k ? (S.clienti || []).find(c => String(c.nome || "").toLowerCase().replace(/[^a-z0-9]/g, "") === k) : null; };
 const impName = i => i ? [i.tipo, i.marca, i.modello].filter(Boolean).join(" ") + (i.ubicazione ? " · " + i.ubicazione : "") : "";
 const addr = c => c ? [c.indirizzo, c.cap, c.citta].filter(Boolean).join(", ") : "";
 const mapLink = c => addr(c) ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr(c))}" target="_blank" rel="noopener">Apri in Maps</a>` : "";
@@ -893,7 +896,8 @@ function formFattura(f = {}){
   openForm({ title: f.id ? "Fattura " + (f.numero || "") : "Nuova fattura", values: {...f, ...rateInValori(f)},
     intro: `<div class="banner info">Registro di fatture e incassi. La fattura elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>${f.file && f.file.url ? `<div style="margin:8px 0"><a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri il PDF della fattura</a></div>` : ""}${f.tipo === "Nota di credito" ? `<div class="banner warn">Nota di credito: gli importi sono negativi.</div>` : ""}${f.stornata ? `<div class="banner warn">Fattura stornata con nota di credito.</div>` : ""}`,
     fields: [
-      {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(undefined, v && v.clienteId), req:true},
+      {k:"clienteId", label:"Cliente dalla rubrica (facoltativo)", type:"select", search:true, options: v => cliOpts("— Nessuno: scrivo il nome qui sotto —", v && v.clienteId)},
+      {k:"clienteNome", label:"Nome sulla fattura / ragione sociale (se diverso dalla rubrica o cliente non in rubrica)", ph: "es. ROSSI IMPIANTI S.R.L.", list: () => (S.clienti || []).map(c => c.nome).filter(Boolean)},
       {k:"numero", label:"Numero", def: nextN, half:true}, {k:"data", label:"Data", type:"date", def: today, half:true, rerender:true, onChange: v => { if (v.termini && v.termini !== "Altro") v.scadenza = scadDaTermini(v.data, v.termini); pianoF(v); }},
       {k:"descrizione", label:"Descrizione"},
       {k:"imponibile", label:"Imponibile €", type:"number", req:true, half:true, rerender:true, onChange: pianoF},
@@ -913,6 +917,10 @@ function formFattura(f = {}){
       {k:"allegato", type:"info", html: () => `<div class="row wrap" style="gap:8px;align-items:center"><b>Fattura PDF:</b><span id="fatFileLab" style="flex:1;min-width:0">${fileHtml()}</span><button type="button" class="btn sm" data-fatfileform onmousedown="event.preventDefault()" onclick="window.__fatFileForm && window.__fatFileForm()">${fileOra() ? "↻ Cambia file" : "📎 Allega PDF o foto"}</button></div>`}
     ],
     onSave: async v => {
+      v.clienteNome = String(v.clienteNome || "").trim();
+      if (!v.clienteId && v.clienteNome) { const c = cliDaNome(v.clienteNome); if (c) { v.clienteId = c.id; v.clienteNome = ""; } }
+      if (!v.clienteId && !v.clienteNome) { toast("Scegli il cliente dalla rubrica oppure scrivi il nome", 3500); throw new Error("cliente"); }
+      if (v.clienteId && v.clienteNome === cliName(v.clienteId)) v.clienteNome = "";
       const n = num(v.rateN), vecchie = Array.isArray(f.rate) ? f.rate : [], tot = Math.round(fatTot(v) * 100) / 100;
       if (n > 1) {
         const rate = Array.from({length: n}, (_, i) => ({scadenza: v["rataS" + i] || "", importo: Math.round(num(v["rataI" + i]) * 100) / 100, pagata: !!(vecchie[i] && vecchie[i].pagata) || !!v.pagata, pagataIl: (vecchie[i] && vecchie[i].pagataIl) || (v.pagata ? v.dataPagamento || today() : "")}));
@@ -924,7 +932,7 @@ function formFattura(f = {}){
       } else if (vecchie.length > 1) { v.rate = []; v.incassato = 0; }
       for (let i = 0; i < 12; i++) { delete v["rataS" + i]; delete v["rataI" + i]; } delete v.rateInfo; delete v.rateN; delete v.tot; delete v.allegato;
       if (nuovoFile) v.file = nuovoFile;
-      if (v.pagata && !v.dataPagamento) v.dataPagamento = today(); await save("fatture", f.id, v); toast("Fattura salvata"); render(); },
+      if (v.pagata && !v.dataPagamento) v.dataPagamento = today(); const {id: _id, ...prima} = f; await save("fatture", f.id, {...prima, ...v}); toast("Fattura salvata"); render(); },
     onDelete: f.id ? async () => { await remove("fatture", f.id); closeModal(); render(); } : null
   });
 }
@@ -2302,7 +2310,7 @@ function lavoriCliente(c, fat){
 }
 
 const prevCard = p => { const t = prevTot(p); const s = p.stato || "Bozza"; return `<div class="card tap" data-prev="${p.id}"><div class="row"><span class="t">N. ${esc(p.numero)} · ${esc(cliName(p.clienteId))}</span><span class="sp"></span><span class="chip ${s === "Accettato" ? "ok" : s === "Rifiutato" ? "bad" : s === "Inviato" ? "pri" : ""}">${esc(s)}</span></div><div class="row m"><span>${(p.documenti || []).length ? "📎 " : ""}${esc(fd(p.data))}${p.creatoDa && !p.archivio ? " · " + esc(p.creatoDa) : ""}${p.oggetto ? " · " + esc(p.oggetto) : ""}</span><span class="sp"></span><b class="money" style="color:var(--ink)">${eur(t.tot)}</b></div></div>`; };
-const fatCard = f => { const sc = !f.pagata && f.scadenza && f.scadenza < today(); return `<div class="card tap" data-fat="${f.id}"><div class="row"><span class="t">N. ${esc(f.numero)} · ${esc(cliName(f.clienteId))}</span><span class="sp"></span><span class="chip ${f.tipo === "Nota di credito" || f.stornata ? "" : f.pagata ? "ok" : sc ? "bad" : "warn"}">${f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : f.pagata ? "Pagata" : sc ? "Scaduta" : "Da incassare"}</span></div><div class="row m"><span>${f.file ? "📎 " : ""}${esc(fd(f.data))}${f.scadenza && !f.pagata ? " · scade " + esc(fd(f.scadenza)) : ""}</span><span class="sp"></span><b class="money" style="color:var(--ink)">${eur(fatTot(f))}</b></div>${f.file && f.file.url || !f.pagata ? `<div class="row" style="margin-top:8px;gap:6px">${f.file && f.file.url ? `<a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri ${/xml/i.test((f.file.tipo || "") + (f.file.nome || "")) ? "XML" : "PDF"}</a>` : ""}${!f.pagata ? `<button class="btn sm" data-paga="${f.id}">Segna pagata</button>` : ""}</div>` : ""}</div>`; };
+const fatCard = f => { const sc = !f.pagata && f.scadenza && f.scadenza < today(); return `<div class="card tap" data-fat="${f.id}"><div class="row"><span class="t">N. ${esc(f.numero)} · ${esc(nomeFat(f))}</span><span class="sp"></span><span class="chip ${f.tipo === "Nota di credito" || f.stornata ? "" : f.pagata ? "ok" : sc ? "bad" : "warn"}">${f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : f.pagata ? "Pagata" : sc ? "Scaduta" : "Da incassare"}</span></div><div class="row m"><span>${f.file ? "📎 " : ""}${esc(fd(f.data))}${f.scadenza && !f.pagata ? " · scade " + esc(fd(f.scadenza)) : ""}</span><span class="sp"></span><b class="money" style="color:var(--ink)">${eur(fatTot(f))}</b></div>${f.file && f.file.url || !f.pagata ? `<div class="row" style="margin-top:8px;gap:6px">${f.file && f.file.url ? `<a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri ${/xml/i.test((f.file.tipo || "") + (f.file.nome || "")) ? "XML" : "PDF"}</a>` : ""}${!f.pagata ? `<button class="btn sm" data-paga="${f.id}">Segna pagata</button>` : ""}</div>` : ""}</div>`; };
 
 function vDocumenti(){
   const q = ui.q.toLowerCase(), t = today();
@@ -4192,7 +4200,7 @@ function vContabVendite(){
   const daInc = all.filter(daIncassare), scad = daInc.filter(f => f.scadenza && f.scadenza < t);
   let l = (S.fatture || []).filter(P.filtra);
   if (F === "dainc") l = daInc.slice(); if (F === "nc") l = l.filter(f => f.tipo === "Nota di credito" || f.stornata);
-  if (q) l = l.filter(f => [f.numero, cliName(f.clienteId), f.descrizione].join(" ").toLowerCase().includes(q));
+  if (q) l = l.filter(f => [f.numero, nomeFat(f), f.descrizione].join(" ").toLowerCase().includes(q));
   l.sort((a, b) => (b.data || "").localeCompare(a.data || "") || (parseInt(b.numero) || 0) - (parseInt(a.numero) || 0));
   const per = P.mese ? MESI_LUNGHI[+P.mese - 1] + " " + P.anno : "tutto il " + P.anno;
   return `${P.html}${totBox("🟢 Fatturato di " + per + (q ? " (con la ricerca)" : ""), l.reduce((s, f) => s + num(f.imponibile), 0), l.reduce((s, f) => s + fatTot(f), 0), l.filter(f => f.tipo !== "Nota di credito" && !f.stornata).length, "var(--menta-2,#d6f5e8)")}
@@ -4684,7 +4692,7 @@ const termTxt = x => [x.termini, x.metodo].filter(Boolean).join(" · ");
 // voci dello scadenziario: {dir: "in"|"out", col, id, scad, chi, doc, carico, importo, metodo, termini, fatto, fattoIl}
 function vociScad(){
   const v = [];
-  (S.fatture || []).filter(f => f.tipo !== "Nota di credito" && !f.stornata).forEach(f => rateDi(f) ? f.rate.forEach((x, i) => v.push({dir: "in", col: "fatture", id: f.id + "#" + i, docId: f.id, scad: x.scadenza || "", chi: cliName(f.clienteId), doc: "Fatt. " + (f.numero || "—") + ` · rata ${i + 1}/${f.rate.length}`, carico: f.carico || "", importo: num(x.importo), metodo: f.metodo || "", termini: f.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || ""})) : v.push({dir: "in", col: "fatture", id: f.id, scad: f.scadenza || f.data || "", chi: cliName(f.clienteId), doc: "Fatt. " + (f.numero || "—"), carico: f.carico || "", importo: f.pagata ? fatTot(f) : residuo(f), metodo: f.metodo || "", termini: f.termini || "", fatto: !!f.pagata, fattoIl: f.dataPagamento || ""}));
+  (S.fatture || []).filter(f => f.tipo !== "Nota di credito" && !f.stornata).forEach(f => rateDi(f) ? f.rate.forEach((x, i) => v.push({dir: "in", col: "fatture", id: f.id + "#" + i, docId: f.id, scad: x.scadenza || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—") + ` · rata ${i + 1}/${f.rate.length}`, carico: f.carico || "", importo: num(x.importo), metodo: f.metodo || "", termini: f.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || ""})) : v.push({dir: "in", col: "fatture", id: f.id, scad: f.scadenza || f.data || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—"), carico: f.carico || "", importo: f.pagata ? fatTot(f) : residuo(f), metodo: f.metodo || "", termini: f.termini || "", fatto: !!f.pagata, fattoIl: f.dataPagamento || ""}));
   (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore").forEach(d => { const r = rateDi(d);
     if (r) r.forEach((x, i) => v.push({dir: "out", col: "contabilita", id: d.id + "#" + i, docId: d.id, scad: x.scadenza || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—") + ` · rata ${i + 1}/${r.length}`, carico: d.carico || "", importo: num(x.importo), metodo: d.metodo || "", termini: d.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || "", conf: !!x.confermata, confIl: x.confermataIl || ""}));
     else v.push({dir: "out", col: "contabilita", id: d.id, scad: d.scadenza || d.data || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—"), carico: d.carico || "", importo: num(d.importo), metodo: d.metodo || "", termini: d.termini || "", fatto: !!d.pagata, fattoIl: d.pagataIl || "", conf: !!d.ribaConfermata, confIl: d.ribaConfermataIl || ""}); });
@@ -4797,7 +4805,7 @@ document.addEventListener("change", e => { const el = e.target.closest("[data-sc
 const TAB_COL = {
   vendite: [
     {k:"numero", l:"N. fatt.", w:80, ed:"text", s: f => { const m = String(f.numero || "").match(/(\d+)\D*(\d{4})?/); return (m && m[2] ? +m[2] : +String(f.data || "0").slice(0, 4)) * 1e6 + (m ? +m[1] : 0); }}, {k:"data", l:"Data", w:112, ed:"date"},
-    {k:"cliente", l:"Cliente", w:170, v: f => cliName(f.clienteId), apri: true}, {k:"descrizione", l:"Descrizione", w:180, ed:"text"},
+    {k:"clienteNome", l:"Cliente", w:190, v: f => nomeFat(f), apriBtn: true, dl: "dl-clienti"}, {k:"descrizione", l:"Descrizione", w:180, ed:"text"},
     {k:"tipo", l:"Tipo", w:110, v: f => f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : "Fattura"},
     {k:"imponibile", l:"Imponibile", w:105, ed:"num", m:true, tot:true}, {k:"iva", l:"IVA %", w:62, v: f => num(f.iva ?? 22), n:true},
     {k:"ivaE", l:"IVA €", w:90, v: f => fatTot(f) - num(f.imponibile), m:true, tot:true}, {k:"totale", l:"Totale", w:105, v: fatTot, m:true, tot:true},
@@ -4832,7 +4840,7 @@ function vContabTabella(){
   const quale = ui.tabV || "vendite", {l, P, cols, col, o} = righeTabella(quale);
   const cella = (c, x) => {
     const v = tabVal(c, x), id = `${col}|${x.id}|${c.k}`;
-    if (c.apriBtn) return `<td style="position:relative"><input data-tcell="${id}" data-tt="text" value="${esc(x[c.k] || "")}" style="padding-right:22px"><span data-topen="${col}|${x.id}" title="Apri la scheda" style="position:absolute;right:4px;top:7px;cursor:pointer;color:#4b2fc9;font-weight:800">↗</span></td>`;
+    if (c.apriBtn) return `<td style="position:relative"><input data-tcell="${id}" data-tt="text" value="${esc((c.v ? c.v(x) : x[c.k]) || "")}" ${c.dl ? `list="${c.dl}" placeholder="scrivi il nome"` : ""} style="padding-right:22px"><span data-topen="${col}|${x.id}" title="Apri la scheda" style="position:absolute;right:4px;top:7px;cursor:pointer;color:#4b2fc9;font-weight:800">↗</span></td>`;
     if (c.fileBtn) return `<td style="text-align:center;white-space:nowrap">${x.file && x.file.url ? `<a class="btn sm" href="${esc(x.file.url)}" target="_blank" rel="noopener" style="padding:3px 8px;text-decoration:none" title="${esc(x.file.nome || "Apri il file")}">📎 Apri</a> <button class="btn sm" data-fatfile="${x.id}" title="Sostituisci il file" style="padding:3px 6px">↻</button>` : `<button class="btn sm" data-fatfile="${x.id}" style="padding:3px 8px">📎 Allega</button>`}</td>`;
     if (c.ed === "chk") return `<td style="text-align:center"><input type="checkbox" data-tcell="${id}" data-tt="chk" ${v ? "checked" : ""}></td>`;
     if (c.ed === "sel") return `<td><select data-tcell="${id}" data-tt="sel"><option value=""></option>${c.opt.map(op => `<option ${op === v ? "selected" : ""}>${esc(op)}</option>`).join("")}</select></td>`;
@@ -4846,6 +4854,7 @@ function vContabTabella(){
   <div class="row wrap" style="gap:8px;margin-bottom:8px"><div class="seg" style="margin:0;flex:1;min-width:240px">${[["vendite", "🟢 Vendite"], ["acquisti", "🔴 Acquisti"], ["spese", "🟠 Altre spese"]].map(([k, lb]) => `<button class="${quale === k ? "on" : ""}" data-ttab="${k}">${lb}</button>`).join("")}</div>
   <button class="btn" data-tnew="${quale}">+ Nuova riga</button><button class="btn pri" data-txls>⬇ Scarica Excel</button></div>
   <input class="search" placeholder="Cerca in tutte le colonne…" value="${esc(ui.q)}" data-q>
+  ${cols.some(c => c.dl === "dl-clienti") ? `<datalist id="dl-clienti">${[...new Set((S.clienti || []).map(c => c.nome).filter(Boolean))].sort().map(n => `<option value="${esc(n)}">`).join("")}</datalist>` : ""}
   <div class="xls-wrap"><table class="xls"><thead><tr>${cols.map(c => `<th data-tsort="${c.k}" style="width:${c.w}px" class="${c.m || c.n ? "num" : ""}">${esc(c.l)}${o.k === c.k ? (o.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
   <tbody>${l.map(x => `<tr class="${rossa(x) ? "scaduta" : ""}">${cols.map(c => cella(c, x)).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="m" style="padding:16px">Nessuna riga in questo periodo.</td></tr>`}</tbody>
   <tfoot><tr>${cols.map((c, i) => `<td class="${c.m ? "num" : ""}">${i === 0 ? `<b>${l.length} righe</b>` : c.tot ? `<b>${eur(l.reduce((s, x) => s + num(tabVal(c, x)), 0))}</b>` : ""}</td>`).join("")}</tr></tfoot></table></div>
@@ -4854,6 +4863,9 @@ function vContabTabella(){
 async function salvaCella(el){
   const [col, id, k] = el.dataset.tcell.split("|"), t = el.dataset.tt, x = byId(col, id); if (!x) return;
   let v = t === "chk" ? el.checked : t === "num" ? num(el.value) : el.value.trim();
+  if (k === "clienteNome") { // nome scritto a mano: se è uguale a uno della rubrica collego quel cliente, se no resta scritto così sulla fattura
+    if (v === nomeFat(x)) return; const c = cliDaNome(v), p = c ? {clienteId: c.id, clienteNome: ""} : {clienteNome: v};
+    try { await patch(col, id, p); el.classList.add("salvata"); setTimeout(() => el.classList.remove("salvata"), 900); } catch(e) {} return; }
   if (String(v) === String(x[k] ?? (t === "chk" ? false : t === "num" ? 0 : ""))) return;
   const p = {[k]: v};
   if (k === "termini" && v) { const s2 = scadDaTermini(x.data, v); if (s2) p.scadenza = s2; }
@@ -4913,7 +4925,7 @@ const tipoFat = f => f.tipo === "Nota di credito" ? "Nota di credito" : /saldo/i
 function collegaFattura(p){
   const lib = (S.fatture || []).filter(f => !f.preventivoId && f.clienteId === p.clienteId).sort((a, b) => (b.data || "").localeCompare(a.data || ""));
   const altre = (S.fatture || []).filter(f => !f.preventivoId && f.clienteId !== p.clienteId).sort((a, b) => (b.data || "").localeCompare(a.data || ""));
-  const opt = f => [f.id, `N. ${f.numero} · ${fd(f.data)} · ${eur(fatTot(f))} · ${tipoFat(f)}${f.clienteId !== p.clienteId ? " · " + cliName(f.clienteId) : ""}`];
+  const opt = f => [f.id, `N. ${f.numero} · ${fd(f.data)} · ${eur(fatTot(f))} · ${tipoFat(f)}${f.clienteId !== p.clienteId ? " · " + nomeFat(f) : ""}`];
   openForm({title: "Collega una fattura al preventivo n. " + (p.numero || ""), values: {},
     intro: `<p class="m" style="margin-top:-4px">Scegli la fattura di acconto o di saldo emessa per questo lavoro. Prima ci sono quelle dello stesso cliente.</p>`,
     fields: [{k:"fid", label:"Fattura", type:"select", search:true, req:true, options: () => [["", "— Scegli —"], ...lib.map(opt), ...altre.map(opt)]}],
@@ -4980,7 +4992,7 @@ function vContabCrediti(){
   let man = (S.crediti || []).slice(); if (F === "aperti") man = man.filter(c => !c.incassato); if (F === "incassati") man = man.filter(c => c.incassato);
   const fat = F === "incassati" ? [] : (S.fatture || []).filter(daIncassare);
   if (q) man = man.filter(c => [c.chi, c.descrizione, c.note].join(" ").toLowerCase().includes(q));
-  const fatQ = q ? fat.filter(f => [f.numero, cliName(f.clienteId), f.descrizione].join(" ").toLowerCase().includes(q)) : fat;
+  const fatQ = q ? fat.filter(f => [f.numero, nomeFat(f), f.descrizione].join(" ").toLowerCase().includes(q)) : fat;
   const totMan = (S.crediti || []).filter(c => !c.incassato).reduce((s, c) => s + credResiduo(c), 0), totFat = (S.fatture || []).filter(daIncassare).reduce((s, f) => s + residuo(f), 0);
   man.sort((a, b) => (a.incassato - b.incassato) || (a.scadenza || a.data || "9").localeCompare(b.scadenza || b.data || "9"));
   const card = c => { const sc = !c.incassato && c.scadenza && c.scadenza < t, r = credResiduo(c);
@@ -5047,7 +5059,7 @@ function vContabRiepilogo(){
   const conDati = mesi.filter(r => r[1] || r[2]), best = conDati.slice().sort((a, b) => b[1] - a[1])[0], neg = conDati.filter(r => r[1] < r[2]);
   const nFat = ven.filter(f => f.tipo !== "Nota di credito" && !f.stornata).length, nNc = ven.filter(f => f.tipo === "Nota di credito").length;
   const grp = (l, key, val) => { const m = {}; l.forEach(x => { const k = key(x); m[k] = (m[k] || 0) + val(x); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
-  const cli = grp(ven, f => cliName(f.clienteId), f => num(f.imponibile)), forn = grp(acq, d => nomeBase(d.fornitore), netAcq), cat = grp(acq, catCosto, netAcq);
+  const cli = grp(ven, f => nomeFat(f), f => num(f.imponibile)), forn = grp(acq, d => nomeBase(d.fornitore), netAcq), cat = grp(acq, catCosto, netAcq);
   const top10 = cli.slice(0, 10).reduce((s, x) => s + x[1], 0), top3f = forn.slice(0, 3).reduce((s, x) => s + x[1], 0);
   const credTop = (S.fatture || []).filter(daIncassare).sort((a, b) => residuo(b) - residuo(a))[0];
   const tile = (l, v, sub, col, bg) => `<div class="tile" style="background:${bg}"><div class="l" style="margin-bottom:4px;color:${col || "inherit"}">${l}</div><div class="n money" style="font-size:21px${col ? ";color:" + col : ""}">${v}</div>${sub ? `<div class="m" style="margin-top:2px">${sub}</div>` : ""}</div>`;
@@ -5954,7 +5966,7 @@ document.addEventListener("click", async e => {
   if (a === "expcli") saveCsv("Clienti iTeam.csv", ["Nome", "Tipo", "Telefono", "Email", "Indirizzo", "CAP", "Città", "P.IVA/CF", "Referente", "Note"], clientiVisibili().map(c => [c.nome, c.tipo, c.telefono, c.email, c.indirizzo, c.cap, c.citta, c.piva, c.referente, c.note]));
   if (a === "expint") saveCsv("Interventi iTeam.csv", ["Data", "Ora", "Cliente", "Tipo", "Tecnico", "Stato", "Descrizione", "Ore lavorate", "Esito"], S.interventi.slice().sort(sortInt).map(x => [x.data, x.ora, cliName(x.clienteId), x.tipo, tecTxt(x), x.stato, x.descrizione, x.rapportino ? String(r2(num(x.rapportino.minutiLavoro) / 60)).replace(".", ",") : "", x.rapportino?.esito || ""]));
   if (a === "expmag") saveCsv("Magazzino iTeam.csv", ["Codice", "Descrizione", "Fornitore", "Categoria", "Serie", "Quantità", "Unità", "Scorta minima", "Prezzo listino", "Sconto %", "Prezzo cliente", "Costo"], S.magazzino.map(m => [m.codice, m.descrizione, m.fornitore, m.categoria, m.serie, m.quantita, m.unita, m.scortaMinima, m.prezzoListino, m.sconto, m.prezzoVendita, m.prezzoAcquisto].map(v => typeof v === "number" ? String(v).replace(".", ",") : v)));
-  if (a === "expfat") saveCsv("Fatture iTeam.csv", ["Numero", "Data", "Cliente", "Descrizione", "Imponibile", "IVA %", "Totale", "Scadenza", "Pagata", "Data pagamento"], S.fatture.map(f => [f.numero, f.data, cliName(f.clienteId), f.descrizione, String(num(f.imponibile)).replace(".", ","), f.iva, String(r2(fatTot(f))).replace(".", ","), f.scadenza, f.pagata ? "Sì" : "No", f.dataPagamento]));
+  if (a === "expfat") saveCsv("Fatture iTeam.csv", ["Numero", "Data", "Cliente", "Descrizione", "Imponibile", "IVA %", "Totale", "Scadenza", "Pagata", "Data pagamento"], S.fatture.map(f => [f.numero, f.data, nomeFat(f), f.descrizione, String(num(f.imponibile)).replace(".", ","), f.iva, String(r2(fatTot(f))).replace(".", ","), f.scadenza, f.pagata ? "Sì" : "No", f.dataPagamento]));
   if (a === "newdico") formDico();
   if (a === "lclear") { if (await ask(`Eliminare tutti i ${LISTINO.length} articoli del listino?`)) { for (const ch of S.listino.slice()) await remove("listino", ch.id); toast("Listino svuotato"); } }
   if (a === "qfree") { QT.righe.push({tipo: "libera", codice: "", descrizione: "", qta: 1, listino: "", sconto: 0}); qtSave(); render(); setTimeout(() => { const el = document.querySelectorAll('[data-qf="descrizione"]'); el[el.length - 1]?.focus(); }, 50); }
