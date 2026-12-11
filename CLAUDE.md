@@ -146,6 +146,9 @@ in italiano semplice, senza gergo tecnico.
   la voce vale il residuo (con "tot. …, acconti …") e ha il pulsante 💶 Acconto (`data-scadacc` → `formAcconto(d)`: importo, data, metodo, nuova scadenza del resto,
   `scadenzaOriginale`); saldata da sola quando gli acconti arrivano al totale; ✓ Pagato aggiunge il "Saldo" ai pagamenti; nel modulo `formContab` righe `pagamenti`;
   totali "da pagare" e colonne Acconti pagati / Da pagare nella Tabella acquisti. Prova `test/prova-acconto-acquisti.js`.
+  Stessa cosa sugli INCASSI (fatture di vendita senza rate): `fatture.pagamenti` + `incassato` = somma (usato da `residuo(f)`), `pagFat(f)` (se c'era solo
+  `incassato` lo mostra come "Già incassato"), `incFat(f)`; `formAcconto(d, "fatture")` dal pulsante 💶 Acconto (`data-scadacc` col|id), righe `pagamenti` nel
+  modulo `formFattura`, ✓ Arrivato aggiunge il "Saldo", colonna Acconti incassati nella Tabella vendite. Prova `test/prova-acconto-vendite.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)
