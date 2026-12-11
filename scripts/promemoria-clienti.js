@@ -58,8 +58,22 @@ ${PRIVACY_MAIL.map(t => `<p style="font-size:11px;line-height:1.45;color:#8a96a3
   return {oggetto, testo: righe.join("\n"), html};
 }
 
+// Solo numeri (nessun nome) per capire perché un promemoria non parte: appuntamenti dei prossimi 7 giorni e cosa manca
+async function diagnosi(db, oggi, log){
+  for (let i = 0; i <= 7; i++) {
+    const d = addGiorni(oggi, i), l = (await db.collection("interventi").where("data", "==", d).get()).docs.map(x => x.data());
+    if (!l.length) { log(`Diagnosi ${d}: nessun intervento`); continue; }
+    const stati = {}; l.forEach(x => { stati[x.stato || "(vuoto)"] = (stati[x.stato || "(vuoto)"] || 0) + 1; });
+    const prog = l.filter(x => x.stato === "Programmato"), senzaCli = prog.filter(x => !x.clienteId).length, noProm = prog.filter(x => x.promemoria === false).length;
+    const cids = [...new Set(prog.map(x => x.clienteId).filter(Boolean))];
+    const cli = cids.length ? (await db.getAll(...cids.map(id => db.collection("clienti").doc(id)))).map(s => s.exists ? s.data() : null) : [];
+    const mancanti = cli.filter(c => !c).length, senzaMail = cli.filter(c => c && !emailOk(c.email)).length, senzaTel = cli.filter(c => c && !String(c.telefono || c.cellulare || "").replace(/\D/g, "")).length, disatt = cli.filter(c => c && c.noPromemoria).length;
+    log(`Diagnosi ${d}: interventi ${l.length} ${JSON.stringify(stati)} · programmati senza cliente ${senzaCli} · promemoria spento ${noProm} · clienti ${cids.length} (non trovati ${mancanti}, senza email ${senzaMail}, senza telefono ${senzaTel}, disattivati ${disatt})`);
+  }
+}
 async function esegui({db, invia, now = new Date(), log = console.log}){
   const {data: oggi, min} = adessoRoma(now);
+  if (process.env.DIAGNOSI) await diagnosi(db, oggi, log);
   if (min < ORA_INVIO) { log("Promemoria clienti: si inviano dalle 17:00"); return {inviate: 0, saltate: 0}; }
   const domani = addGiorni(oggi, 1);
   const snap = await db.collection("interventi").where("data", "==", domani).get();
