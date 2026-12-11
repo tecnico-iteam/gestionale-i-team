@@ -35,6 +35,9 @@ in italiano semplice, senza gergo tecnico.
 - Promemoria ai clienti il giorno prima: `scripts/promemoria-clienti.js` (stesso workflow) manda dalle 17 un'email da
   ufficio@iteamservice.it (SMTP Hostinger, segreto GitHub `SMTP_PASSWORD`); il WhatsApp lo manda l'ufficio con un tocco dalla
   pagina Oggi (gratis, link wa.me). Stato in `promemoriaClienti/{idIntervento}` = {mail, wa} (firma data|ora); `clienti.noPromemoria` li disattiva.
+  Appuntamento con `promemoria: false` = spento (spunta nel modulo). Se al cliente mancano email/telefono, il modulo appuntamento mostra `cliEmail`/`cliTel`
+  e li salva nella scheda cliente; nel riquadro di Oggi (`promemoriaDomani`) pulsanti 🔔 `data-promon` e ✏️ `data-cliedit`. Avvio a mano del workflow avvisi
+  = `DIAGNOSI` (conteggi senza nomi dei prossimi 7 giorni nel log). Prova `test/prova-promemoria-sistema.js`.
 - Account: l'amministratore li crea da 👤 (nome utente → `nome@utenti.iteamservice.it`). Ruoli: admin, ufficio,
   ufficio_tecnico, tecnico, tecnico_preventivatore (Alessandro), preventivatore; ogni ruolo vede solo le sue aree (`modiConsentiti()` in index.html).
   Con l'account si entra come se stessi: `utenti.postazione` / `utenti.tecnico` (collegati da 👤 → Utenti, se vuoti

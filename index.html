@@ -761,12 +761,18 @@ function formIntervento(x = {}, dopo){
       {k:"materialiPrevisti", label:"Materiale da portare (il tecnico lo vede la sera prima)", type:"rows", addLabel:"Aggiungi materiale", newRow: () => ({articoloId:"", descrizione:"", qta:1}),
         cols:[{k:"articoloId", type:"select", options: magOpts, w:3}, {k:"descrizione", label:"Descrizione (se altro)", w:2}, {k:"qta", label:"Q.tà", type:"number", w:1}]},
       {k:"stato", label:"Stato", type:"select", options:STATI_INT, def:"Programmato"},
-      {k:"promemoria", label:"⚠️ Manda al cliente il promemoria il giorno prima (email e WhatsApp)", type:"checkbox", def:true}
+      {k:"promemoria", label:"🔔 Promemoria al cliente il giorno prima (email automatica alle 17 + WhatsApp da mandare dalla pagina Oggi)", type:"checkbox", def:true, rerender:true},
+      {k:"cliEmail", label:"📧 Email del cliente (manca in rubrica: senza, l'email di promemoria non parte)", type:"email", show: v => v.promemoria !== false && v.clienteId && !(byId("clienti", v.clienteId) || {}).email, half:true, ph:"nome@esempio.it"},
+      {k:"cliTel", label:"📱 Cellulare del cliente (manca in rubrica: serve per il WhatsApp)", type:"tel", show: v => v.promemoria !== false && v.clienteId && !(byId("clienti", v.clienteId) || {}).telefono, half:true, ph:"es. 333 1234567"}
     ],
     onSave: async v => {
       if (v.impiantoId === "__nuovo") { // impianto nuovo creato insieme all'appuntamento (gli altri dati si completano dalla scheda impianto)
         v.impiantoId = await save("impianti", null, {clienteId: v.clienteId, tipo: v.nImpTipo || "Split", ubicazione: (v.nImpUbic || "").trim(), marca: (v.nImpMarca || "").trim(), modello: (v.nImpModello || "").trim()}) || ""; }
-      ["nImpTipo", "nImpUbic", "nImpMarca", "nImpModello", "impInfo", "impInfoTec"].forEach(k => delete v[k]);
+      { const ce = String(v.cliEmail || "").trim(), ct = String(v.cliTel || "").trim(), c = byId("clienti", v.clienteId), agg = {};
+        if (c && ce && !c.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(ce)) { toast("Controlla l'email del cliente", 3000); throw new Error("email"); } agg.email = ce; }
+        if (c && ct && !c.telefono) agg.telefono = ct;
+        if (Object.keys(agg).length) { try { await patch("clienti", c.id, agg); toast("Dati del cliente aggiornati in rubrica", 2500); } catch(e){} } }
+      ["nImpTipo", "nImpUbic", "nImpMarca", "nImpModello", "impInfo", "impInfoTec", "cliEmail", "cliTel"].forEach(k => delete v[k]);
       if (v.cantiere && !isCant(v)) { toast("Metti la durata o una data di fine dopo la data di inizio"); throw new Error("fine"); }
       if (!v.cantiere) { v.dataFine = ""; v.durataGg = ""; } else v.durataGg = giorniInt(v).length;
       if (!v.tecnico || sameTec(v.tecnico2, v.tecnico)) v.tecnico2 = ""; v.materialiPrevisti = (v.materialiPrevisti || []).filter(m => m.articoloId || (m.descrizione || "").trim()); await save("interventi", x.id, v); if (x.id) closeModal(); if (dopo) await dopo(); toast("Appuntamento salvato"); render(); },
@@ -1921,15 +1927,19 @@ function promemoriaDomani(){
   return `<h3>⚠️ Promemoria ai clienti per domani${da ? ` <span class="chip warn">${da} WhatsApp da mandare</span>` : ""}</h3>
   ${l.map(x => {
     const c = byId("clienti", x.clienteId) || {}, p = byId("promemoriaClienti", x.id) || {}, sig = `${x.data}|${x.ora || ""}`;
-    const mail = !promOn(x) ? `<span class="chip">promemoria non richiesto</span>` : c.noPromemoria ? `<span class="chip">promemoria disattivati</span>` : p.mail === sig ? `<span class="chip ok">📧 email inviata</span>` : c.email ? `<span class="chip">📧 email alle 17</span>` : `<span class="chip warn">📧 manca l'email</span>`;
+    const mail = !promOn(x) ? `<span class="chip warn">🔕 promemoria spento</span>` : c.noPromemoria ? `<span class="chip">promemoria disattivati per questo cliente</span>` : p.mail === sig ? `<span class="chip ok">📧 email inviata</span>` : c.email ? `<span class="chip">📧 email alle 17</span>` : `<span class="chip warn">📧 manca l'email</span>`;
+    const sistema = !promOn(x) ? `<button class="btn sm pri" style="min-height:40px" data-promon="${x.id}">🔔 Attiva promemoria</button>`
+      : !c.noPromemoria && (!c.email || !c.telefono) && c.id ? `<button class="btn sm" style="min-height:40px" data-cliedit="${c.id}">✏️ Aggiungi ${[!c.email && "email", !c.telefono && "telefono"].filter(Boolean).join(" e ")}</button>` : "";
     const wa = !promOn(x) || c.noPromemoria ? "" : !c.telefono ? `<span class="chip warn">manca il telefono</span>` : p.wa === sig ? `<span class="chip ok">💬 WhatsApp inviato</span>`
       : `<a class="btn sm wa" style="min-height:40px" data-wapr="${x.id}" href="${esc(waLink(c.telefono, "⚠️ Promemoria iTeam\n" + msgAppuntamento(x)))}" target="_blank" rel="noopener">💬 Manda WhatsApp</a>`;
     return `<div class="card"><div class="row"><span class="t">${esc(x.ora || "In giornata")} · ${esc(c.nome || "Cliente")}</span><span class="sp"></span>${mail}</div>
-      <div class="m">${esc([x.tipo, tecTxt(x)].filter(Boolean).join(" · "))}</div><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${wa}<button class="btn sm" style="min-height:40px" data-intedit="${x.id}">✏️ Modifica</button></div></div>`;
+      <div class="m">${esc([x.tipo, tecTxt(x)].filter(Boolean).join(" · "))}</div><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${wa}${sistema}<button class="btn sm" style="min-height:40px" data-intedit="${x.id}">✏️ Modifica</button></div></div>`;
   }).join("")}`;
 }
 document.addEventListener("click", e => {
   const ed = e.target.closest("[data-intedit]"); if (ed) { const x = byId("interventi", ed.dataset.intedit); if (x) formIntervento(x); return; }
+  const po = e.target.closest("[data-promon]"); if (po) { patch("interventi", po.dataset.promon, {promemoria: true}).then(() => { toast("Promemoria attivato"); render(); }).catch(() => {}); return; }
+  const ce = e.target.closest("[data-cliedit]"); if (ce) { const c = byId("clienti", ce.dataset.cliedit); if (c) formCliente(c); return; }
   const b = e.target.closest("[data-wapr]"); if (!b) return;
   const x = byId("interventi", b.dataset.wapr); if (!x) return;
   const p = byId("promemoriaClienti", x.id) || {};
