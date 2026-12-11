@@ -589,7 +589,7 @@ function openForm(o){
         return `${lb}<div class="rows">${rows.map((r, i) => `<div class="rw" data-row="${i}">${f.cols.map(c => {
           const cv = r[c.k] ?? "";
           if (c.type === "select") { const co = typeof c.options === "function" ? c.options() : c.options; return `<select data-c="${c.k}" style="flex:${c.w || 1}">${co.map(op => { const [val, txt] = Array.isArray(op) ? op : [op, op]; return `<option value="${esc(val)}" ${String(cv) === String(val) ? "selected" : ""}>${esc(txt)}</option>`; }).join("")}</select>`; }
-          return `<input data-c="${c.k}" type="${c.type === "number" ? "text" : "text"}" ${c.type === "number" ? 'inputmode="decimal"' : ""} placeholder="${esc(c.label)}" value="${esc(cv)}" style="flex:${c.w || 1}">`;
+          return `<input data-c="${c.k}" type="${c.type === "date" ? "date" : "text"}" ${c.type === "number" ? 'inputmode="decimal"' : ""} placeholder="${esc(c.label)}" value="${esc(cv)}" style="flex:${c.w || 1}">`;
         }).join("")}<button type="button" class="x" data-del="${f.k}" data-i="${i}">✕</button></div>`).join("") || `<div class="m" style="padding:4px 2px 8px">Nessuna riga</div>`}<button type="button" class="btn sm" data-add="${f.k}">+ ${esc(f.addLabel || "Aggiungi riga")}</button></div>`;
       }
       default: return `${lb}<input data-k="${f.k}" type="${f.type || "text"}" ${f.type === "number" ? 'inputmode="decimal" step="any"' : ""} ${f.list ? `list="dl-${f.k}"` : ""} placeholder="${esc(f.ph || "")}" value="${esc(v)}">${f.list ? `<datalist id="dl-${f.k}">${f.list().map(x => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}`;
@@ -4146,13 +4146,21 @@ function formContab(d = {}){
         {k:"rataI" + i, label:`${i + 1}ª rata: importo €`, type:"number", half:true, show: v => v.tipo === "Fattura fornitore" && num(v.rateN) > 1 && i < num(v.rateN)}]).flat(),
       {k:"rateInfo", type:"info", show: v => v.tipo === "Fattura fornitore" && num(v.rateN) > 1, html: v => { const n = num(v.rateN), tot = Array.from({length: n}, (_, i) => num(v["rataI" + i])).reduce((a, b) => a + b, 0), diff = Math.round((num(v.importo) - tot) * 100) / 100;
         return diff ? `<span style="color:var(--bad)">Le rate fanno ${eur(tot)}: mancano ${eur(diff)} al totale della fattura.</span>` : `Le ${n} rate fanno ${eur(tot)}, uguale al totale. Ogni rata compare da sola nello 📅 Scadenziario.`; }},
+      {k:"pagamenti", label:"💶 Acconti / pagamenti parziali già fatti", type:"rows", addLabel:"Aggiungi acconto", rerender:true, show: v => v.tipo === "Fattura fornitore" && num(v.rateN) <= 1,
+        newRow: () => ({data: today(), importo: "", metodo: "Bonifico", nota: ""}),
+        cols: [{k:"data", label:"Data", type:"date", w:2}, {k:"importo", label:"Importo €", type:"number", w:2}, {k:"metodo", label:"Come", type:"select", options: METODI_PAG, w:2}, {k:"nota", label:"Nota", w:2}]},
+      {k:"pagInfo", type:"info", show: v => v.tipo === "Fattura fornitore" && num(v.rateN) <= 1 && (v.pagamenti || []).some(p => num(p.importo)), html: v => { const pg = (v.pagamenti || []).reduce((s, p) => s + num(p.importo), 0), r = Math.round((num(v.importo) - pg) * 100) / 100;
+        return `<div class="info">Pagato finora <b>${eur(pg)}</b> · ${r <= 0.005 ? "✅ saldata" : `da pagare <b>${eur(r)}</b>`}</div>`; }},
       {k:"pagata", label:"Pagata", type:"checkbox", show: v => v.tipo === "Fattura fornitore", rerender:true},
       {k:"pagataIl", label:"Pagata il", type:"date", half:true, show: v => v.tipo === "Fattura fornitore" && v.pagata},
       {k:"categoria", label:"Tipo di costo (per l'analisi)", type:"select", options: () => [["", "Automatico dal fornitore"], ...CAT_COSTI.map(c => c[0]), "Altro"], show: v => v.tipo !== "DDT"}, {k:"rif", label:"Cantiere / riferimento"}, {k:"note", label:"Note", type:"textarea"}
     ],
     onSave: async v => {
       const n = doc0Rate(v); if (n === false) throw new Error("rate");
-      const {altri, ...doc} = v; doc.caricatoDa = doc.caricatoDa || ui.uff || "Ufficio"; doc.il = doc.il || new Date().toISOString(); if (doc.pagata && !doc.pagataIl) doc.pagataIl = today();
+      const {altri, pagInfo, ...doc} = v; doc.caricatoDa = doc.caricatoDa || ui.uff || "Ufficio"; doc.il = doc.il || new Date().toISOString();
+      doc.pagamenti = (doc.pagamenti || []).map(p => ({data: p.data || today(), importo: Math.round(num(p.importo) * 100) / 100, metodo: p.metodo || "", nota: p.nota || ""})).filter(p => p.importo > 0);
+      if (doc.tipo === "Fattura fornitore" && doc.pagamenti.length && !rateDi(doc) && pagatoAcq(doc) >= num(doc.importo) - 0.005 && !doc.pagata) { doc.pagata = true; doc.pagataIl = doc.pagamenti[doc.pagamenti.length - 1].data; }
+      if (doc.pagata && !doc.pagataIl) doc.pagataIl = today();
       await save("contabilita", d.id, doc);
       for (const f of (altri || [])) await save("contabilita", null, {...doc, file: f, note: (doc.note ? doc.note + " · " : "") + "pagina aggiuntiva"});
       toast("Documento salvato"); render();
@@ -4661,6 +4669,25 @@ async function scaricaExcelOre(){
 // fatture/contabilita: carico (numero di carico interno, deciso dall'ufficio), termini (TERMINI) → scadenza calcolata con scadDaTermini(), metodo.
 // Scadenziario (vContabScad): incassi (fatture da incassare) e pagamenti (fatture fornitori e altre spese da pagare) per scadenza.
 const TERMINI = ["Rimessa diretta", "30 gg", "60 gg", "90 gg", "120 gg", "30 gg FM", "60 gg FM", "90 gg FM", "30/60 gg", "30/60/90 gg", "60/90/120 gg", "30/60/90/120 gg", "30/60 gg FM", "30/60/90 gg FM", "60/90/120 gg FM", "Altro"];
+// 💶 acconti / pagamenti parziali sulle fatture d'acquisto (senza rate): contabilita.pagamenti = [{data, importo, metodo, nota}]
+const pagatoAcq = d => Math.round((Array.isArray(d && d.pagamenti) ? d.pagamenti : []).reduce((s, p) => s + num(p.importo), 0) * 100) / 100;
+const residuoAcq = d => d && d.pagata ? 0 : Math.max(0, Math.round((num(d && d.importo) - pagatoAcq(d)) * 100) / 100);
+function formAcconto(d){
+  const res = residuoAcq(d);
+  openForm({title: `💶 Acconto · ${d.fornitore || "Fornitore"} fatt. ${d.numero || ""}`, values: {data: today(), importo: "", metodo: d.metodo && d.metodo !== "RiBa" ? d.metodo : "Bonifico", nota: "", nuovaScad: d.scadenza || ""},
+    intro: `<p class="m">Totale fattura <b>${eur(num(d.importo))}</b>${pagatoAcq(d) ? ` · già pagato <b>${eur(pagatoAcq(d))}</b>` : ""} · da pagare <b>${eur(res)}</b></p>`,
+    fields: [{k:"importo", label:"Importo pagato ora €", type:"number", req:true, half:true, rerender:true}, {k:"data", label:"Pagato il", type:"date", req:true, half:true},
+      {k:"metodo", label:"Come", type:"select", options: METODI_PAG, half:true}, {k:"nuovaScad", label:"Nuova scadenza per il resto", type:"date", half:true},
+      {k:"nota", label:"Nota", ph:"es. accordo telefonico con il fornitore"},
+      {k:"info", type:"info", html: v => { const r = Math.round((res - num(v.importo)) * 100) / 100; return `<div class="info">${num(v.importo) ? (r <= 0.005 ? "✅ Con questo pagamento la fattura è saldata." : `Resteranno da pagare <b>${eur(r)}</b>.`) : "Scrivi quanto avete pagato."}</div>`; }}],
+    saveLabel: "Registra acconto",
+    onSave: async v => { const imp = Math.round(num(v.importo) * 100) / 100; if (imp <= 0) { toast("Scrivi l'importo pagato", 3000); throw new Error("imp"); }
+      const pagamenti = [...(Array.isArray(d.pagamenti) ? d.pagamenti : []), {data: v.data || today(), importo: imp, metodo: v.metodo || "", nota: v.nota || ""}];
+      const tot = pagamenti.reduce((s, p) => s + num(p.importo), 0), saldata = tot >= num(d.importo) - 0.005;
+      await patch("contabilita", d.id, {pagamenti, pagata: saldata, pagataIl: saldata ? (v.data || today()) : "", ...(!saldata && v.nuovaScad ? {scadenza: v.nuovaScad, ...(d.scadenzaOriginale || !d.scadenza || d.scadenza === v.nuovaScad ? {} : {scadenzaOriginale: d.scadenza})} : {})});
+      toast(saldata ? "✅ Fattura saldata" : `💶 Acconto registrato: restano ${eur(Math.round((num(d.importo) - tot) * 100) / 100)}`, 3500); render(); }
+  });
+}
 const METODI_PAG = ["Bonifico", "RiBa", "Contanti", "POS / carta", "Assegno", "Addebito in conto (SDD)", "F24"];
 const giorniTermini = t => (String(t || "").match(/\d+/g) || []).map(Number);
 function scadDaTermini(data, t){
@@ -4705,7 +4732,7 @@ function vociScad(){
   (S.fatture || []).filter(f => f.tipo !== "Nota di credito" && !f.stornata).forEach(f => rateDi(f) ? f.rate.forEach((x, i) => v.push({dir: "in", col: "fatture", id: f.id + "#" + i, docId: f.id, scad: x.scadenza || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—") + ` · rata ${i + 1}/${f.rate.length}`, carico: f.carico || "", importo: num(x.importo), metodo: f.metodo || "", termini: f.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || ""})) : v.push({dir: "in", col: "fatture", id: f.id, scad: f.scadenza || f.data || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—"), carico: f.carico || "", importo: f.pagata ? fatTot(f) : residuo(f), metodo: f.metodo || "", termini: f.termini || "", fatto: !!f.pagata, fattoIl: f.dataPagamento || ""}));
   (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore").forEach(d => { const r = rateDi(d);
     if (r) r.forEach((x, i) => v.push({dir: "out", col: "contabilita", id: d.id + "#" + i, docId: d.id, scad: x.scadenza || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—") + ` · rata ${i + 1}/${r.length}`, carico: d.carico || "", importo: num(x.importo), metodo: d.metodo || "", termini: d.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || "", conf: !!x.confermata, confIl: x.confermataIl || ""}));
-    else v.push({dir: "out", col: "contabilita", id: d.id, scad: d.scadenza || d.data || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—"), carico: d.carico || "", importo: num(d.importo), metodo: d.metodo || "", termini: d.termini || "", fatto: !!d.pagata, fattoIl: d.pagataIl || "", conf: !!d.ribaConfermata, confIl: d.ribaConfermataIl || ""}); });
+    else v.push({dir: "out", col: "contabilita", id: d.id, scad: d.scadenza || d.data || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—") + (pagatoAcq(d) && !d.pagata ? ` · tot. ${eur(num(d.importo))}, acconti ${eur(pagatoAcq(d))}` : ""), carico: d.carico || "", importo: d.pagata ? num(d.importo) : residuoAcq(d), acconto: !rateDi(d), metodo: d.metodo || "", termini: d.termini || "", fatto: !!d.pagata, fattoIl: d.pagataIl || "", conf: !!d.ribaConfermata, confIl: d.ribaConfermataIl || ""}); });
   (S.spese || []).forEach(s => v.push({dir: "out", col: "spese", id: s.id, scad: s.data || "", chi: s.beneficiario || s.categoria || "Spesa", doc: (ICO_SPESE[s.categoria] || "") + " " + (s.descrizione || s.categoria || "Spesa"), carico: "", importo: impSpesa(s), metodo: s.metodo || (s.categoria === "Contributi e F24" ? "F24" : ""), termini: "", fatto: !!s.pagata, fattoIl: s.pagataIl || ""}));
   return v;
 }
@@ -4724,7 +4751,7 @@ function vContabScad(){
     return `<tr><td>${esc(fd(x.scad)) || "–"}${ritardo ? `<br><span style="color:var(--bad);font-size:11px;font-weight:800">da ${ritardo} gg</span>` : ""}</td>
     <td>${esc(x.carico) || "–"}</td><td class="apri" data-topen="${x.col}|${x.docId || x.id}" title="Apri la scheda">↗ ${esc(x.chi)}</td><td>${esc(x.doc)}</td><td>${esc(termTxt(x)) || "–"}</td>
     <td class="num"><b style="color:${x.dir === "in" ? "var(--ok)" : "var(--bad)"}">${x.dir === "in" ? "+" : "−"} ${eur(x.importo)}</b></td>
-    <td style="text-align:center">${x.fatto ? `<span class="chip ok" style="font-size:11px">${x.dir === "in" ? "Incassato" : "Pagato"} ${esc(fd(x.fattoIl))}</span>` : `${isRiba(x) ? (x.conf ? `<span class="chip ok" data-ribaconf="${x.col}|${x.id}|0" title="Tocca per togliere la conferma" style="font-size:11px;cursor:pointer;margin-bottom:4px">🏦 Confermata ${esc(fd(x.confIl))}</span><br>` : `<button class="btn sm" data-ribaconf="${x.col}|${x.id}|1" style="margin-bottom:4px;background:#fff7e0;white-space:nowrap">🏦 Confermata</button><br>`) : ""}<button class="btn sm" data-scadok="${x.col}|${x.id}">${x.dir === "in" ? "✓ Arrivato" : "✓ Pagato"}</button>`}</td></tr>`; };
+    <td style="text-align:center">${x.fatto ? `<span class="chip ok" style="font-size:11px">${x.dir === "in" ? "Incassato" : "Pagato"} ${esc(fd(x.fattoIl))}</span>` : `${isRiba(x) ? (x.conf ? `<span class="chip ok" data-ribaconf="${x.col}|${x.id}|0" title="Tocca per togliere la conferma" style="font-size:11px;cursor:pointer;margin-bottom:4px">🏦 Confermata ${esc(fd(x.confIl))}</span><br>` : `<button class="btn sm" data-ribaconf="${x.col}|${x.id}|1" style="margin-bottom:4px;background:#fff7e0;white-space:nowrap">🏦 Confermata</button><br>`) : ""}<button class="btn sm" data-scadok="${x.col}|${x.id}">${x.dir === "in" ? "✓ Arrivato" : "✓ Pagato"}</button>${x.acconto ? `<button class="btn sm" data-scadacc="${x.id}" style="margin-top:4px;white-space:nowrap">💶 Acconto</button>` : ""}`}</td></tr>`; };
   // raggruppa per mese di scadenza: in ogni mese prima gli incassi poi i pagamenti, con i totali del mese
   const head = `<thead><tr>${["Scadenza", "N. carico", "Cliente / fornitore", "Documento", "Termini e pagamento", "Importo", "Stato"].map((h, i) => `<th style="width:${[96, 70, 200, 170, 160, 110, 165][i]}px" class="${i === 5 ? "num" : ""}">${h}</th>`).join("")}</tr></thead>`;
   // dal più recente al più vecchio (gennaio in fondo); "senza scadenza" per ultimo
@@ -4777,7 +4804,7 @@ async function segnaFattoScad(col, id){
     await patch(col, did, {rate, pagata: !aperta, pagataIl: aperta ? (d.pagataIl || "") : today(), scadenza: aperta ? aperta.scadenza : d.scadenza});
     toast(`⬆ Rata ${+i + 1} di ${rate.length} pagata` + (aperta ? "" : ": fattura saldata")); return; }
   const x = byId(col, id); if (!x) return;
-  const p = col === "fatture" ? {pagata: true, dataPagamento: today()} : {pagata: true, pagataIl: today()};
+  const p = col === "fatture" ? {pagata: true, dataPagamento: today()} : {pagata: true, pagataIl: today(), ...(pagatoAcq(x) ? {pagamenti: [...x.pagamenti, {data: today(), importo: residuoAcq(x), metodo: x.metodo || "", nota: "Saldo"}]} : {})};
   await patch(col, id, p); toast(col === "fatture" ? "⬇ Incasso registrato" : "⬆ Pagamento registrato");
 }
 async function confermaRiba(col, id, si){
@@ -4804,6 +4831,7 @@ async function scaricaExcelScad(){
 document.addEventListener("click", e => {
   if (e.target.closest(".ov") || !puoContab()) return;
   if (e.target.closest("[data-regcres]")) { ui.regCres = !ui.regCres; return render(); }
+  const ac = e.target.closest("[data-scadacc]"); if (ac) { const d = byId("contabilita", ac.dataset.scadacc); if (d) formAcconto(d); return; }
   const el = e.target.closest("[data-scadf],[data-scadok],[data-ribaconf]"); if (!el) return;
   if (el.dataset.ribaconf) { const [col, id, si] = el.dataset.ribaconf.split("|"); return confermaRiba(col, id, si); }
   if (el.dataset.scadf) { ui.scadF = el.dataset.scadf; return render(); }
@@ -4829,6 +4857,8 @@ const TAB_COL = {
     {k:"netto", l:"Senza IVA", w:105, v: d => d.tipo === "DDT" ? 0 : netAcq(d), m:true, tot:true},
     {k:"termini", l:"Termini", w:120, ed:"sel", opt: TERMINI}, {k:"scadenza", l:"Scadenza", w:112, ed:"date"}, {k:"metodo", l:"Pagamento", w:120, ed:"sel", opt: METODI_PAG},
     {k:"rate", l:"Rate", w:100, v: d => rateDi(d) ? `${d.rate.filter(r => r.pagata).length}/${d.rate.length} pagate` : ""},
+    {k:"acconti", l:"Acconti pagati", w:110, v: d => d.tipo === "Fattura fornitore" && !rateDi(d) ? pagatoAcq(d) : 0, m:true, tot:true},
+    {k:"residuo", l:"Da pagare", w:105, v: d => d.tipo === "Fattura fornitore" && !rateDi(d) ? residuoAcq(d) : 0, m:true, tot:true},
     {k:"pagata", l:"Pagata", w:64, ed:"chk"}, {k:"pagataIl", l:"Pagata il", w:112, ed:"date"},
     {k:"categoria", l:"Tipo di costo", w:190, ed:"sel", get opt(){ return TIPI_COSTO(); }, v: d => d.tipo === "DDT" ? "" : catCosto(d)}, {k:"rif", l:"Cantiere / rif.", w:150, ed:"text"}, {k:"note", l:"Note", w:180, ed:"text"}],
   spese: [
@@ -5064,7 +5094,7 @@ function vContabRiepilogo(){
   const cosLordo = acq.reduce((s, d) => s + impAcq(d), 0), cosNet = acq.reduce((s, d) => s + netAcq(d), 0);
   const marg = ricNet - cosNet, margP = ricNet ? marg / ricNet : 0;
   const daInc = (S.fatture || []).filter(daIncassare).reduce((s, f) => s + residuo(f), 0) + (S.crediti || []).filter(c => !c.incassato).reduce((s, c) => s + credResiduo(c), 0);
-  const daPag = (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore" && !d.pagata).reduce((s, d) => s + num(d.importo), 0);
+  const daPag = (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore" && !d.pagata).reduce((s, d) => s + residuoAcq(d), 0);
   const mesi = MESI_IT.map((m, i) => { const mm = anno + "-" + String(i + 1).padStart(2, "0"); return [m, ven.filter(f => f.data.startsWith(mm)).reduce((s, f) => s + num(f.imponibile), 0), acq.filter(d => d.data.startsWith(mm)).reduce((s, d) => s + netAcq(d), 0)]; });
   const conDati = mesi.filter(r => r[1] || r[2]), best = conDati.slice().sort((a, b) => b[1] - a[1])[0], neg = conDati.filter(r => r[1] < r[2]);
   const nFat = ven.filter(f => f.tipo !== "Nota di credito" && !f.stornata).length, nNc = ven.filter(f => f.tipo === "Nota di credito").length;
@@ -5112,12 +5142,12 @@ function vContabAcquisti(){
   const dp = (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore" && !d.pagata), scad = dp.filter(d => d.scadenza && d.scadenza < t);
   const per = P.mese ? MESI_LUNGHI[+P.mese - 1] + " " + P.anno : "tutto il " + P.anno, lf = l.filter(d => d.tipo !== "DDT");
   return `${P.html}${totBox("🔴 Acquisti di " + per + (q ? " (con la ricerca)" : ""), lf.reduce((s, d) => s + netAcq(d), 0), lf.reduce((s, d) => s + impAcq(d), 0), lf.length, "var(--cor-2,#ffe3da)")}
-  <div class="tiles" style="margin-bottom:10px"><div class="tile" data-conf="dapagare"><div class="n money" style="font-size:19px">${eur(dp.reduce((s, d) => s + num(d.importo), 0))}</div><div class="l">Fatture fornitori da pagare (${dp.length})</div></div><div class="tile"><div class="n" style="color:${scad.length ? "var(--bad)" : "inherit"}">${scad.length}</div><div class="l">Scadute</div></div></div>
+  <div class="tiles" style="margin-bottom:10px"><div class="tile" data-conf="dapagare"><div class="n money" style="font-size:19px">${eur(dp.reduce((s, d) => s + residuoAcq(d), 0))}</div><div class="l">Fatture fornitori da pagare (${dp.length})</div></div><div class="tile"><div class="n" style="color:${scad.length ? "var(--bad)" : "inherit"}">${scad.length}</div><div class="l">Scadute</div></div></div>
   <div class="row wrap" style="gap:8px;margin-bottom:10px"><button class="btn pri big" data-contab="up" style="flex:1 1 60%">⬆ Carica fatture o DDT (PDF o foto)</button><button class="btn" data-contab="newa" style="flex:1 1 30%">+ Nuova fattura a mano</button></div>
   <div class="seg">${[["tutti", "Tutti"], ["fatture", "Fatture"], ["ddt", "DDT"], ["dapagare", "Da pagare"]].map(([k, lb]) => `<button class="${F === k ? "on" : ""}" data-conf="${k}">${lb}</button>`).join("")}</div>
   <input class="search" placeholder="Cerca fornitore, numero, cantiere…" value="${esc(ui.q)}" data-q>
   <div class="row" style="gap:6px;margin:-2px 0 4px"><span class="m" style="flex:1">In ordine di numero di registro</span><button class="btn sm" data-regcres>${cres ? "↑ dal primo" : "↓ dall'ultimo"}</button></div>
-  ${l.length ? perMeseReg(l, d => d.tipo === "DDT" ? 0 : netAcq(d), d => d.tipo === "DDT" ? 0 : impAcq(d), d => `<div class="card"><div class="row"><span class="t tap" data-contabd="${d.id}" style="flex:1;cursor:pointer">${d.carico ? `<span class="chip" style="font-size:12px;margin-right:4px">Reg. ${esc(d.carico)}</span>` : `<span class="chip warn" style="font-size:11px;margin-right:4px">senza n. reg.</span>`}${esc(d.fornitore || "—")} · ${esc(d.tipo)}${d.numero ? " n. " + esc(d.numero) : ""}</span>${d.tipo === "Fattura fornitore" ? `<span class="chip ${d.pagata ? "ok" : d.scadenza && d.scadenza < t ? "bad" : "warn"}">${d.pagata ? "pagata" : d.scadenza ? "scade " + fd(d.scadenza) : "da pagare"}</span>` : ""}</div>
+  ${l.length ? perMeseReg(l, d => d.tipo === "DDT" ? 0 : netAcq(d), d => d.tipo === "DDT" ? 0 : impAcq(d), d => `<div class="card"><div class="row"><span class="t tap" data-contabd="${d.id}" style="flex:1;cursor:pointer">${d.carico ? `<span class="chip" style="font-size:12px;margin-right:4px">Reg. ${esc(d.carico)}</span>` : `<span class="chip warn" style="font-size:11px;margin-right:4px">senza n. reg.</span>`}${esc(d.fornitore || "—")} · ${esc(d.tipo)}${d.numero ? " n. " + esc(d.numero) : ""}</span>${d.tipo === "Fattura fornitore" ? `<span class="chip ${d.pagata ? "ok" : d.scadenza && d.scadenza < t ? "bad" : "warn"}">${d.pagata ? "pagata" : d.scadenza ? "scade " + fd(d.scadenza) : "da pagare"}</span>` : ""}</div>${d.tipo === "Fattura fornitore" && !d.pagata && pagatoAcq(d) ? `<div class="m" style="margin-top:2px">💶 Acconti ${eur(pagatoAcq(d))} · <b>da pagare ${eur(residuoAcq(d))}</b></div>` : ""}
     <div class="m">${esc(fd(d.data))}${num(d.importo) ? " · " + eur(d.importo) : ""}${d.rif ? " · " + esc(d.rif) : ""}${d.caricatoDa ? " · caricato da " + esc(d.caricatoDa) : ""}</div>
     ${d.file || (d.tipo === "Fattura fornitore" && !d.pagata) ? `<div class="row" style="margin-top:6px;gap:6px">${d.file ? `<a class="btn sm" style="text-decoration:none" href="${esc(d.file.url)}" target="_blank" rel="noopener">📎 Apri ${esc(/pdf/.test(d.file.tipo || "") ? "PDF" : "file")}</a>` : ""}${d.tipo === "Fattura fornitore" && !d.pagata ? `<button class="btn sm" data-contabpag="${d.id}">✓ Pagata</button>` : ""}</div>` : ""}${rateDi(d) ? `<div class="row wrap" style="gap:4px;margin-top:6px">${d.rate.map((q, i) => `<span class="chip ${q.pagata ? "ok" : q.scadenza < today() ? "bad" : ""}" style="font-size:11px">${i + 1}ª ${esc(fd(q.scadenza))} · ${eur(q.importo)}${q.pagata ? " ✓" : ""}</span>`).join("")}</div>` : ""}</div>`) : empty("Nessun documento. Carica le fatture dei fornitori e i DDT: li vedete solo tu e chi abiliti.")}`;
 }

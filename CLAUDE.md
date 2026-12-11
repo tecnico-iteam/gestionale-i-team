@@ -142,6 +142,10 @@ in italiano semplice, senza gergo tecnico.
 - Nome cliente scritto a mano sulle fatture: `fatture.clienteNome` (ragione sociale), mostrato da `nomeFat(f)` ovunque (elenchi, Tabella, Excel, scadenziario,
   analisi); nella Tabella vendite colonna `clienteNome` scrivibile con suggerimenti `dl-clienti` (se uguale a un nome della rubrica → collega `clienteId`,
   `cliDaNome`); nel modulo `formFattura` cliente della rubrica facoltativo + campo `clienteNome`; il modulo salva `{...f, ...v}`. Prova `test/prova-cliente-fattura.js`.
+- 💶 Acconti sulle fatture d'acquisto senza rate: `contabilita.pagamenti = [{data, importo, metodo, nota}]`, `pagatoAcq(d)`/`residuoAcq(d)`; nello scadenziario
+  la voce vale il residuo (con "tot. …, acconti …") e ha il pulsante 💶 Acconto (`data-scadacc` → `formAcconto(d)`: importo, data, metodo, nuova scadenza del resto,
+  `scadenzaOriginale`); saldata da sola quando gli acconti arrivano al totale; ✓ Pagato aggiunge il "Saldo" ai pagamenti; nel modulo `formContab` righe `pagamenti`;
+  totali "da pagare" e colonne Acconti pagati / Da pagare nella Tabella acquisti. Prova `test/prova-acconto-acquisti.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)
