@@ -18,7 +18,7 @@ const srv = http.createServer((q, r) => { const f = path.join(process.cwd(), dec
   await p.click('[data-consez="scad"]'); await p.waitForTimeout(400);
   const riga = async () => (await p.innerText('tr:has([data-scadok="contabilita|a1"])').catch(() => '(nessuna riga)')).replace(/\s+/g, ' ');
   console.log('prima:', await riga());
-  await p.click('[data-scadacc="a1"]'); await p.waitForTimeout(400);
+  await p.click('[data-scadacc="contabilita|a1"]'); await p.waitForTimeout(400);
   await p.fill('.dlg [data-k="importo"]', '3000'); await p.press('.dlg [data-k="importo"]', 'Tab'); await p.waitForTimeout(300);
   await p.fill('.dlg [data-k="nuovaScad"]', '2026-12-31');
   console.log('anteprima:', (await p.innerText('.dlg .info')).trim());
