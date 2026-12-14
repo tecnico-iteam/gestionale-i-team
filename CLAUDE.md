@@ -67,7 +67,8 @@ in italiano semplice, senza gergo tecnico.
   ATTENZIONE: ogni nuova collezione riservata va aggiunta anche all'elenco di esclusione della regola generica in fondo a firestore.rules.
 - Solo ufficio vero (Tommaso e Irene = titolare/admin e ruolo `ufficio`, NON `ufficio_tecnico` né tecnici): `uffVero()`.
   Registro F-gas (`fgasOps/{id}`: interventi sul gas da comunicare alla Banca Dati entro 30 gg; il tecnico li crea dal
-  rapportino con `campiFgasRap`/`salvaFgasRap`, id = id intervento, ma non li legge), Libretti e catasto (`vLibretti`,
+  rapportino con `campiFgasRap`/`salvaFgasRap`, id = id intervento, ma non li legge), `formFgasOp()` dall'ufficio: prima il cliente (tutta la rubrica), poi i suoi impianti
+  (anche senza gas) o "+ Nuovo impianto" (`__nuovo`, creato al salvataggio), gas e carica salvati anche sull'impianto (prova `test/prova-fgas-cliente.js`), Libretti e catasto (`vLibretti`,
   campi impianto `potenzaKw, codiceCatasto, statoCatasto, dataLibretto, ultimoREE, reeAnni, reeInviato`; REE da 12 kW,
   `stampaLibretto()`), Detrazioni (`detrazioni/{id}`, ENEA entro 90 gg da `fineLavori`). Avvisi in `extraOggiUff()`.
 - 🚚 Mezzi e scadenze (tab Gestione `mezzi`, `vMezzi()`, solo `uffVero()`, regole `ufficio()`): `mezzi/{id}` (targa, revisione calcolata da

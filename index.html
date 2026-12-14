@@ -5214,9 +5214,20 @@ async function salvaFgasRap(x, imp, v, r){
 
 // form intervento F-gas (ufficio)
 function formFgasOp(o = {}){
-  openForm({title: o.id ? "Intervento F-gas" : "Nuovo intervento F-gas", values: o,
+  const i0 = byId("impianti", o.impiantoId);
+  const suoi = v => S.impianti.filter(i => i.clienteId && i.clienteId === v.clienteId);
+  openForm({title: o.id ? "Intervento F-gas" : "Nuovo intervento F-gas", values: {...o, clienteId: o.clienteId || (i0 && i0.clienteId) || "", gasImp: (i0 && i0.gas) || o.gas || "", caricaKg: (i0 && i0.caricaKg) || ""},
     fields: [
-      {k:"impiantoId", label:"Impianto", type:"select", search:true, req:true, options: () => [["", "— Scegli —"], ...S.impianti.filter(i => i.gas).map(i => [i.id, cliName(i.clienteId) + " · " + (impName(i) || "Impianto")])]},
+      {k:"clienteId", label:"Cliente", type:"select", search:true, req:true, rerender:true, options: v => cliOpts("— Scegli il cliente —", v && v.clienteId),
+        onChange: v => { const l = suoi(v); v.impiantoId = l.length === 1 ? l[0].id : l.length ? "" : "__nuovo"; const i = byId("impianti", v.impiantoId); v.gasImp = (i && i.gas) || ""; v.caricaKg = (i && i.caricaKg) || ""; }},
+      {k:"impiantoId", label:"Impianto", type:"select", req:true, rerender:true, show: v => !!v.clienteId,
+        options: v => [["", "— Scegli l'impianto —"], ...suoi(v || {}).map(i => [i.id, (impName(i) || "Impianto") + (i.gas ? " · " + i.gas : "")]), ["__nuovo", "+ Nuovo impianto per questo cliente"]],
+        onChange: v => { const i = byId("impianti", v.impiantoId); if (i) { v.gasImp = i.gas || ""; v.caricaKg = i.caricaKg || ""; } }},
+      {k:"nImpTipo", label:"Tipo di impianto", type:"select", options: TIPI_IMP, def:"Split", half:true, show: v => v.impiantoId === "__nuovo"},
+      {k:"nImpMarca", label:"Marca", half:true, show: v => v.impiantoId === "__nuovo", ph:"es. General Fujitsu"},
+      {k:"nImpModello", label:"Modello", show: v => v.impiantoId === "__nuovo"},
+      {k:"gasImp", label:"Gas refrigerante", type:"select", options: [["", "— Scegli —"], ...Object.keys(GAS), "Altro"], half:true, show: v => !!v.impiantoId},
+      {k:"caricaKg", label:"Carica dell'impianto (kg)", type:"number", half:true, show: v => !!v.impiantoId},
       {k:"data", label:"Data dell'intervento", type:"date", def: today, req:true, half:true},
       {k:"operazione", label:"Operazione", type:"select", options: FGAS_OP, def:"Controllo perdite", half:true},
       {k:"kgCaricati", label:"Gas caricato (kg)", type:"number", half:true},
@@ -5227,7 +5238,13 @@ function formFgasOp(o = {}){
       {k:"comunicatoIl", label:"Comunicato il", type:"date", half:true, show: v => !!v.comunicato},
       {k:"note", label:"Note", type:"textarea"}
     ],
-    onSave: async v => { const i = byId("impianti", v.impiantoId); v.clienteId = i ? i.clienteId : v.clienteId || ""; v.gas = i ? i.gas || "" : v.gas || ""; v.kgCaricati = num(v.kgCaricati); v.kgRecuperati = num(v.kgRecuperati); if (v.comunicato && !v.comunicatoIl) v.comunicatoIl = today(); if (!v.comunicato) v.comunicatoIl = "";
+    onSave: async v => {
+      if (!v.clienteId) { toast("Scegli il cliente", 3000); throw new Error("cli"); }
+      if (!v.impiantoId) { toast("Scegli l'impianto o creane uno nuovo", 3000); throw new Error("imp"); }
+      if (v.impiantoId === "__nuovo") { v.impiantoId = await save("impianti", null, {clienteId: v.clienteId, tipo: v.nImpTipo || "Split", marca: v.nImpMarca || "", modello: v.nImpModello || "", gas: v.gasImp || "", caricaKg: num(v.caricaKg) || "", creatoDa: "Registro F-gas"}); }
+      else { const im = byId("impianti", v.impiantoId), agg = {}; if (im && v.gasImp && v.gasImp !== im.gas) agg.gas = v.gasImp; if (im && num(v.caricaKg) && num(v.caricaKg) !== num(im.caricaKg)) agg.caricaKg = num(v.caricaKg);
+        if (Object.keys(agg).length) { try { await patch("impianti", im.id, agg); } catch(e){} } }
+      const i = byId("impianti", v.impiantoId); v.gas = v.gasImp || (i && i.gas) || v.gas || ""; ["nImpTipo", "nImpMarca", "nImpModello", "gasImp", "caricaKg"].forEach(k => delete v[k]); v.kgCaricati = num(v.kgCaricati); v.kgRecuperati = num(v.kgRecuperati); if (v.comunicato && !v.comunicatoIl) v.comunicatoIl = today(); if (!v.comunicato) v.comunicatoIl = "";
       await save("fgasOps", o.id || null, v); if (i && v.operazione === "Controllo perdite" && (!i.ultimoControlloPerdite || v.data > i.ultimoControlloPerdite)) { try { await patch("impianti", i.id, {ultimoControlloPerdite: v.data}); } catch(e){} } toast("Intervento F-gas salvato"); render(); },
     onDelete: o.id ? async () => { await remove("fgasOps", o.id); closeModal(); toast("Eliminato"); render(); } : null
   });
