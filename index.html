@@ -272,6 +272,11 @@ input[type=color][data-k]{height:46px;padding:4px 6px;cursor:pointer;background:
 .mese-tile .mt-ic{font-size:20px;line-height:1}.mese-tile b{font-size:14px;margin-top:3px}.mese-tile .mt-n{font-size:12px;color:var(--muted,#6b6b80)}.mese-tile .mt-e{font-size:12px;font-weight:700;color:var(--pri,#6c4cf1)}
 .mese-tile.vuoto{opacity:.5}.mese-tile.ora{border-color:var(--cor,#ff6b4a)}
 .mese-tile.on{background:var(--pri,#6c4cf1);border-color:var(--pri,#6c4cf1);color:#fff;opacity:1}.mese-tile.on .mt-n,.mese-tile.on .mt-e{color:#fff}
+/* Giorno di oggi contornato di verde */
+.cal .d.today{border:3px solid #16a34a!important;box-shadow:0 0 0 2px rgba(22,163,74,.25)}
+.cal .d.today .dn{background:#16a34a!important;color:#fff}
+.sg.oggi{border:3px solid #16a34a!important}.sg.oggi .sgh b{color:#16a34a!important}
+.list-date.oggi{border:3px solid #16a34a;border-radius:8px;padding:4px 8px;color:#16a34a!important}
 </style>
 </head>
 <body>
@@ -297,7 +302,7 @@ const AZIENDA = {nome: "iTeam", legale: "Via dei Mille 2, 10024 Moncalieri (TO)"
 // Biglietto da visita virtuale (pulsante QR in alto a sinistra): riferimenti dell'ufficio sempre presenti
 const BIGLIETTO = {email: "ufficio@iteamservice.it", servizi: "Impianti di climatizzazione - Impianti fotovoltaici", via: "Via dei Mille 2", citta: "Moncalieri", prov: "TO", cap: "10024"};
 const aziendaTxt = () => `${AZIENDA.ragione}\n${AZIENDA.attivita}\nSede legale: ${AZIENDA.legale}\nSede operativa: ${AZIENDA.operativa}\nTel. ${AZIENDA.tel}\nEmail: ${AZIENDA.email} - PEC: ${AZIENDA.pec}\nP.IVA ${AZIENDA.piva} - SDI ${AZIENDA.sdi}`;
-const COLS = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","promemoriaClienti","contratti","ordini","comunicazioni"];
+const COLS = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","promemoriaClienti","contratti","ordini","comunicazioni","lavoriDaFare"];
 let LISTINO = [];
 const DEFAULT_LAVORI = [
   "Pulizia filtri unità interna","Sanificazione batteria / evaporatore","Pulizia unità esterna / condensatore",
@@ -775,7 +780,7 @@ function formIntervento(x = {}, dopo){
       ["nImpTipo", "nImpUbic", "nImpMarca", "nImpModello", "impInfo", "impInfoTec", "cliEmail", "cliTel"].forEach(k => delete v[k]);
       if (v.cantiere && !isCant(v)) { toast("Metti la durata o una data di fine dopo la data di inizio"); throw new Error("fine"); }
       if (!v.cantiere) { v.dataFine = ""; v.durataGg = ""; } else v.durataGg = giorniInt(v).length;
-      if (!v.tecnico || sameTec(v.tecnico2, v.tecnico)) v.tecnico2 = ""; v.materialiPrevisti = (v.materialiPrevisti || []).filter(m => m.articoloId || (m.descrizione || "").trim()); await save("interventi", x.id, v); if (x.id) closeModal(); if (dopo) await dopo(); toast("Appuntamento salvato"); render(); },
+      if (!v.tecnico || sameTec(v.tecnico2, v.tecnico)) v.tecnico2 = ""; v.materialiPrevisti = (v.materialiPrevisti || []).filter(m => m.articoloId || (m.descrizione || "").trim()); const nid = await save("interventi", x.id, v); if (x.id) closeModal(); if (dopo) await dopo(x.id || nid, v); toast("Appuntamento salvato"); render(); },
     onDelete: x.id && puoEliminare() ? async () => { await remove("interventi", x.id); closeModal(); toast("Intervento eliminato"); render(); } : null
   });
 }
@@ -2599,7 +2604,7 @@ function vCalendario(fixedTec){
     grid = "";
     for (let k = 0; k < 7; k++) {
       const d = addDays(ws, k), l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
-      grid += `<div class="list-date ${weekend(d) ? "we" : ""} ${festa(d) || domenica(d) ? "festa" : ""}" style="${d === t ? "color:var(--pri)" : ""}">${esc(fdl(d))}${festa(d) ? ` · 🇮🇹 <b>${esc(festa(d))}</b>` : ""}${d === t ? " · oggi" : ""}${fixedTec ? "" : ` <button class="btn sm" style="float:right;padding:2px 8px" data-calnew="${d}">+</button>`}</div>`;
+      grid += `<div class="list-date ${weekend(d) ? "we" : ""} ${festa(d) || domenica(d) ? "festa" : ""} ${d === t ? "oggi" : ""}">${esc(fdl(d))}${festa(d) ? ` · 🇮🇹 <b>${esc(festa(d))}</b>` : ""}${d === t ? " · oggi" : ""}${fixedTec ? "" : ` <button class="btn sm" style="float:right;padding:2px 8px" data-calnew="${d}">+</button>`}</div>`;
       grid += im.map(e => impCard(e, !!fixedTec)).join("");
       grid += l.length || im.length ? l.map(x => intCard(x, {noTec: !!fixedTec, giorno: d}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : `<div class="m" style="padding:2px 4px 6px">Nessun intervento</div>`;
       if (mn.length) grid += mn.map(i => `<div class="m" style="padding:0 4px 6px">🔧 Scade manutenzione: ${esc(cliName(i.clienteId))} · ${esc(impName(i))} <button class="btn sm" data-prog="${i.id}">Programma</button></div>`).join("");
@@ -2608,7 +2613,8 @@ function vCalendario(fixedTec){
   const selL = byDay[ui.calSel] || [], selM = manDay[ui.calSel] || [], selI = impegniDi(ui.calSel, tec);
   const tl = tecnici();
   const tcal = !fixedTec && sonoTitolare() ? (S.calCfg && S.calCfg.icloudUrl ? `<div class="card tap" data-tcal="apri" style="background:var(--pri-2)"><b>📱 Trasferimento dal calendario iPhone</b> · ${evCalDaFare().length} appuntament${evCalDaFare().length === 1 ? "o" : "i"} da trasferire</div>` : `<button class="btn sm" data-tcal="apri" style="margin-bottom:10px">📱 Trasferisci i miei appuntamenti dall'iPhone</button>`) : "";
-  return `${fixedTec ? "" : "<h2>Calendario</h2>" + tcal}
+  const dfN = !fixedTec && ui.modo === "ufficio" ? daFareAperti().length : 0;
+  return `${fixedTec ? "" : "<h2>Calendario</h2>" + tcal}${dfN ? `<div class="card tap" data-altro="dafare" style="background:#e9f9ef;border-color:#16a34a"><b>📋 ${dfN} lavor${dfN === 1 ? "o" : "i"} da eseguire</b> da mettere in calendario →</div>` : ""}
   <button class="btn sm" data-impnew="" style="margin:0 0 10px 6px">🩺 + Impegno personale</button>
   <div class="seg"><button class="${ui.calView === "mese" ? "on" : ""}" data-calv="mese">Mese</button><button class="${ui.calView === "settimana" ? "on" : ""}" data-calv="settimana">Settimana</button></div>
   <div class="calnav"><button class="btn sm" data-calmv="-1">‹</button><b>${esc(head)}</b><button class="btn sm" data-calmv="1">›</button><button class="btn sm" data-calmv="0">Oggi</button></div>
@@ -3704,7 +3710,7 @@ const ruolo = () => (mioAccount() || {}).ruolo || "";
 const puoEliminare = () => !mioAccount() || sonoTitolare() || ["admin", "ufficio", "ufficio_tecnico"].includes(ruolo());
 const sonoTitolare = () => !!(window.ITEAM && window.ITEAM.isOwner && window.ITEAM.isOwner());
 const puoContab = () => sonoTitolare() || !!(mioAccount() || {}).contabilita;
-const COLS_SOLO_UFFICIO = ["fatture", "ordini", "contratti", "comunicazioni"];
+const COLS_SOLO_UFFICIO = ["fatture", "ordini", "contratti", "comunicazioni", "lavoriDaFare"];
 const colsPerMe = () => { const r = ruolo(); return COLS.filter(c => !(["tecnico", "preventivatore", "tecnico_preventivatore"].includes(r) && COLS_SOLO_UFFICIO.includes(c)) && !(r === "tecnico" && ["preventivi", "listino"].includes(c))); };
 const fornitoriNoti = () => [...new Set([...(CFG.fornitori || []).map(f => f.nome), ...S.magazzino.map(m => m.fornitore), ...BUNDLES.filter(b => b.costo).map(b => b.marca), ...(S.contabilita || []).map(d => d.fornitore)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
 const fornitoreInfo = n => (CFG.fornitori || []).find(f => sameTec(f.nome, n)) || {nome: n};
@@ -5673,6 +5679,68 @@ function giornoPopup(g){
     ov.remove(); const tmp = el.cloneNode(false); tmp.hidden = true; document.body.appendChild(tmp); tmp.click(); tmp.remove();
   });
 }
+// ---------- 📋 Lavori da eseguire (lavoriDaFare/{id}): elenco a mano, poi "Metti in calendario" → intervento ----------
+const PRIO_DF = ["Urgente", "Normale", "Quando possibile"];
+const daFareAperti = () => (S.lavoriDaFare || []).filter(x => x.stato !== "programmato" && x.stato !== "fatto");
+const ordDF = (a, b) => PRIO_DF.indexOf(a.priorita || "Normale") - PRIO_DF.indexOf(b.priorita || "Normale") || (a.entro || "9999").localeCompare(b.entro || "9999") || (a.creatoIl || "").localeCompare(b.creatoIl || "");
+const nomeDF = x => (byId("clienti", x.clienteId) || {}).nome || nomeCompleto(x.nuovoNome, x.nuovoCognome) || "Cliente da scegliere";
+function formDaFare(x = {}){
+  openForm({ title: x.id ? "Lavoro da eseguire" : "Nuovo lavoro da eseguire", values: {priorita: "Normale", tipo: "Manutenzione", ...x},
+    fields: [
+      {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(CLI_A_MANO, v && v.clienteId), rerender:true},
+      {k:"nuovoInfo", type:"info", show: v => !v.clienteId, html: () => `<span class="m">Cliente non in rubrica: scrivi nome e cognome. Viene salvato in rubrica quando metti il lavoro in calendario.</span>`},
+      {k:"nuovoNome", label:"Nome", show: v => !v.clienteId, half:true}, {k:"nuovoCognome", label:"Cognome", show: v => !v.clienteId, half:true},
+      {k:"nuovoTel", label:"Telefono", type:"tel", show: v => !v.clienteId, half:true}, {k:"nuovoInd", label:"Indirizzo", show: v => !v.clienteId, half:true},
+      {k:"tipo", label:"Tipo di lavoro", type:"select", options: TIPI_INT, half:true},
+      {k:"priorita", label:"Priorità", type:"select", options: PRIO_DF, half:true},
+      {k:"descrizione", label:"Cosa c'è da fare", type:"textarea", req:true, ph:"es. Sostituire scheda unità esterna, portare la scala lunga"},
+      {k:"tecnico", label:"Tecnico (se già deciso)", type:"select", options: () => [["", "— Da decidere —"], ...tecnici()], half:true},
+      {k:"durata", label:"Tempo previsto (ore)", type:"number", half:true},
+      {k:"entro", label:"Da fare entro il (facoltativo)", type:"date", half:true},
+      {k:"note", label:"Note", type:"textarea"}
+    ],
+    onSave: async v => {
+      if (!v.clienteId && !nomeCompleto(v.nuovoNome, v.nuovoCognome)) { toast("Scegli il cliente oppure scrivi nome e cognome", 3500); throw new Error("cliente"); }
+      delete v.nuovoInfo; if (v.clienteId) ["nuovoNome", "nuovoCognome", "nuovoTel", "nuovoInd"].forEach(k => delete v[k]);
+      const {id: _id, ...prima} = x; await save("lavoriDaFare", x.id || null, {stato: "da fare", creatoIl: today(), creatoDa: chiSono() || "", ...prima, ...v});
+      toast("Lavoro salvato nell'elenco"); render(); },
+    onDelete: x.id && puoEliminare() ? async () => { await remove("lavoriDaFare", x.id); closeModal(); toast("Lavoro tolto dall'elenco"); render(); } : null
+  });
+}
+async function calendarizzaDF(x){
+  let cid = x.clienteId;
+  if (!cid) { cid = await creaClienteAMano({nome: x.nuovoNome, cognome: x.nuovoCognome, tel: x.nuovoTel, ind: x.nuovoInd}); if (cid) { await patch("lavoriDaFare", x.id, {clienteId: cid}); for (let i = 0; i < 30 && !byId("clienti", cid); i++) await new Promise(r => setTimeout(r, 100)); } }
+  const desc = [x.descrizione, x.durata ? "Tempo previsto: " + String(x.durata).replace(".", ",") + " ore" : "", x.note].filter(Boolean).join("\n");
+  formIntervento({clienteId: cid || "", tipo: x.tipo || "Manutenzione", tecnico: x.tecnico || "", data: x.entro && x.entro >= today() ? x.entro : "", descrizione: desc, daLavoroDaFare: x.id},
+    async (iid, v) => { try { await patch("lavoriDaFare", x.id, {stato: "programmato", interventoId: iid || "", programmatoPer: (v && v.data) || "", programmatoIl: today()}); } catch(e){} toast("📅 Messo in calendario", 3000); });
+}
+function vDaFare(){
+  const q = (ui.q || "").toLowerCase().trim(), t = today();
+  const tutti = S.lavoriDaFare || [], aperti = daFareAperti().sort(ordDF);
+  const prog = tutti.filter(x => x.stato === "programmato").sort((a, b) => (b.programmatoPer || "").localeCompare(a.programmatoPer || "")).slice(0, 30);
+  const cerca = x => !q || [nomeDF(x), x.descrizione, x.tipo, x.tecnico, x.note].join(" ").toLowerCase().includes(q);
+  const col = {Urgente: "bad", Normale: "", "Quando possibile": "ok"};
+  const card = x => { const scad = x.entro && x.entro < t; return `<div class="card" style="border-left:6px solid ${x.priorita === "Urgente" ? "var(--bad)" : x.tecnico ? tecColor(x.tecnico) : "var(--line)"}">
+    <div class="row"><span class="t" style="flex:1">${esc(nomeDF(x))}</span><span class="chip ${col[x.priorita || "Normale"]}">${esc(x.priorita || "Normale")}</span></div>
+    <div class="m">${esc(x.tipo || "")}${x.tecnico ? " · 👷 " + esc(x.tecnico) : ""}${x.durata ? " · ⏱ " + esc(String(x.durata).replace(".", ",")) + " h" : ""}${x.entro ? ` · <b style="color:${scad ? "var(--bad)" : "inherit"}">entro ${esc(fd(x.entro))}${scad ? " ⚠️" : ""}</b>` : ""}</div>
+    <div style="margin-top:4px;white-space:pre-wrap">${esc(x.descrizione || "")}</div>
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm pri" data-dfcal="${x.id}">📅 Metti in calendario</button><button class="btn sm" data-dfed="${x.id}">✏️ Modifica</button></div></div>`; };
+  return `<p class="m">Segna qui i lavori da fare quando arrivano (telefonate, sopralluoghi, richieste). Quando decidi il giorno tocca <b>📅 Metti in calendario</b>: si apre l'appuntamento già compilato, scegli data, ora e tecnico e salvi.</p>
+  <button class="btn pri big" data-dfnew style="margin-bottom:10px;width:100%">+ Aggiungi lavoro da eseguire</button>
+  ${tutti.length > 5 ? `<input class="search" placeholder="Cerca per cliente, lavoro, tecnico…" value="${esc(ui.q)}" data-q>` : ""}
+  <h3>Da mettere in calendario (${aperti.length})</h3>
+  ${aperti.filter(cerca).map(card).join("") || empty(aperti.length ? "Nessun lavoro trovato." : "Nessun lavoro in attesa 👍")}
+  ${prog.length ? `<h3>Già in calendario</h3>${prog.filter(cerca).map(x => `<div class="card tap" ${x.interventoId && byId("interventi", x.interventoId) ? `data-dfint="${x.interventoId}"` : ""} style="opacity:.8"><div class="row"><span class="t" style="flex:1">${esc(nomeDF(x))}</span><span class="chip ok">📅 ${esc(x.programmatoPer ? fd(x.programmatoPer) : "programmato")}</span></div><div class="m">${esc((x.descrizione || "").split("\n")[0])}</div></div>`).join("")}` : ""}`;
+}
+document.addEventListener("click", e => {
+  if (e.target.closest(".ov")) return;
+  const el = e.target.closest("[data-dfnew],[data-dfed],[data-dfcal],[data-dfint]"); if (!el) return; const d = el.dataset;
+  if (d.dfnew !== undefined) return formDaFare();
+  const x = (S.lavoriDaFare || []).find(y => y.id === (d.dfed || d.dfcal));
+  if (d.dfed && x) return formDaFare(x);
+  if (d.dfcal && x) return calendarizzaDF(x);
+  if (d.dfint) { const i = byId("interventi", d.dfint); if (i && typeof detIntervento === "function") detIntervento(i); }
+});
 // ---- pagina Altro ----
 const ALTRO = () => [
   ["margini", "📈", "Margini", "Quanto guadagni su ogni intervento e preventivo"],
@@ -5682,6 +5750,7 @@ const ALTRO = () => [
   ["furgoni", "🚐", "Furgoni", "Materiale sul furgone di ogni tecnico"],
   ["contratti", "📝", "Contratti di manutenzione", "Canoni, rinnovi e visite"],
   ["lettere", "✉️", "Lettere e comunicazioni", "Scrivi una lettera su carta intestata iTeam e scaricala in PDF"],
+  ["dafare", "📋", "Lavori da eseguire", "Segna i lavori da fare e poi mettili in calendario"],
   ...(uffVero() ? [["fgas", "🧊", "Registro F-gas", "Interventi da comunicare e controlli perdite"],
     ["libretti", "📘", "Libretti e catasto", "Catasto CIT e rapporti di efficienza"],
     ["detr", "🧾", "Detrazioni fiscali", "Documenti e comunicazione ENEA"],
@@ -5837,7 +5906,7 @@ document.addEventListener("click", async e => {
     try { await db.collection("cestino").doc(d.cestdel).delete(); CEST.cestino = CEST.cestino.filter(x => x.id !== d.cestdel); toast("Eliminato per sempre"); render(); } catch(err) { writeErr(err); } }
 });
 function vAltro(){
-  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere};
+  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere, dafare: vDaFare};
   const cur = ALTRO().find(a => a[0] === ui.altro);
   if (cur && V[cur[0]]) return `<button class="btn sm" data-altro="">← Gestione</button><h2 style="margin-top:12px">${cur[1]} ${esc(cur[2])}</h2>${V[cur[0]]()}`;
   return `<h2>Gestione</h2><div class="tiles">${ALTRO().map(([k, ic, t, d]) => `<div class="tile" data-altro="${k}"><div style="font-size:24px">${ic}</div><div class="t" style="margin-top:4px">${esc(t)}</div><div class="l">${esc(d)}</div></div>`).join("")}</div>`;

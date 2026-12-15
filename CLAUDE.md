@@ -105,6 +105,11 @@ in italiano semplice, senza gergo tecnico.
   avviso se già usato), altrimenti `TEC_COL` in ordine. In ufficio la legenda del calendario (`data-tecol`) apre il tecnico. Prova `test/prova-colore-tecnico.js`.
 - 🇮🇹 Festività: `festa(d)` (fisse in `FESTE_FISSE` + Pasqua/Pasquetta da `pasquaDi(y)`), `domenica(d)`, `weekend(d)` (sabato e domenica ambrati, classe `we`): vista Mese (classi `festa`/`dom`/`we`, `.fest-lb`),
   vista Settimana (`list-date festa`), `settimanaTec` (`.sg.fe`) e banner in `giornoPopup`. Prova `test/prova-feste.js`.
+- 📋 Lavori da eseguire (tab Gestione `dafare`, `vDaFare()`, ufficio, regole `office()`, in `COLS_SOLO_UFFICIO`): `lavoriDaFare/{id}` = {clienteId o nuovoNome/nuovoCognome/
+  nuovoTel/nuovoInd, tipo, priorita (`PRIO_DF`), descrizione, tecnico, durata (ore), entro, note, stato da fare|programmato, interventoId, programmatoPer};
+  `formDaFare()`, 📅 `calendarizzaDF()` = crea il cliente se scritto a mano, poi `formIntervento(x, dopo)` (dopo riceve id e valori) e segna programmato.
+  Riquadro verde nel Calendario con il numero (`daFareAperti()`). Prova `test/prova-lavori-da-fare.js`.
+- Giorno di oggi contornato di verde (#16a34a): `.cal .d.today`, `.list-date.oggi`, `.sg.oggi` (CSS in fondo allo <style>).
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
   "Calendario pubblico" iCloud in `calendariFeed/impostazioni.icloudUrl`; `scripts/calendari.js` (workflow avvisi, ogni 10 min)

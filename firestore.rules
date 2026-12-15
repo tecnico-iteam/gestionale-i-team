@@ -45,6 +45,8 @@ service cloud.firestore {
     match /contratti/{id} { allow read, write: if office(); }
     // lettere e comunicazioni su carta intestata
     match /comunicazioni/{id} { allow read, write: if office(); }
+    // lavori da eseguire (elenco da mettere in calendario)
+    match /lavoriDaFare/{id} { allow read, write: if office(); }
     // F-gas: i tecnici registrano l'intervento dal rapportino ma non lo vedono; detrazioni solo ufficio vero
     match /fgasOps/{id} { allow create: if active(); allow read, update, delete: if ufficio(); }
     match /detrazioni/{id} { allow read, write: if ufficio(); }
@@ -128,8 +130,8 @@ service cloud.firestore {
     // Tutti gli altri dati (clienti, impianti, interventi, magazzino, dico, commesse, …):
     // gli attivi leggono, creano e modificano; ELIMINA solo l'ufficio (va nel cestino)
     match /{col}/{id} {
-      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
-      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'lavoriDaFare', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'lavoriDaFare', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
     }
   }
 }
