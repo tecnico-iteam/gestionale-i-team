@@ -741,8 +741,12 @@ function formImpianto(i = {}){
 function formIntervento(x = {}, dopo){
   openForm({ title: x.id ? "Modifica appuntamento" : "Nuovo intervento", values: x,
     fields: [
-      {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(undefined, v && v.clienteId), req:true, rerender:true, onChange: v => { v.impiantoId = ""; }},
-      {k:"impiantoId", label:"Impianto", type:"select", rerender:true, options: v => v.clienteId ? [...impOpts(v.clienteId), ["__nuovo", "➕ Aggiungi un impianto nuovo…"]] : [["", "— Scegli prima il cliente —"]]},
+      {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(x.id ? undefined : CLI_NUOVO_INT, v && v.clienteId), req: !!x.id, rerender:true, onChange: v => { v.impiantoId = ""; }},
+      {k:"nuovoInfo", type:"info", show: v => !x.id && !v.clienteId, html: () => `<span class="m">👤 <b>Cliente nuovo</b>: compila la sua scheda qui sotto. Viene salvato da solo in rubrica insieme all'appuntamento.</span>`},
+      {k:"nuovoNome", label:"Nome (o ragione sociale)", show: v => !x.id && !v.clienteId, half:true, ph:"es. Mario"}, {k:"nuovoCognome", label:"Cognome", show: v => !x.id && !v.clienteId, half:true, ph:"es. Rossi"},
+      {k:"nuovoTel", label:"Telefono / cellulare", type:"tel", show: v => !x.id && !v.clienteId, half:true}, {k:"nuovoEmail", label:"Email", type:"email", show: v => !x.id && !v.clienteId, half:true},
+      {k:"nuovoInd", label:"Indirizzo (dove si va)", show: v => !x.id && !v.clienteId, half:true, ph:"es. Via Roma 10"}, {k:"nuovoCitta", label:"Città", show: v => !x.id && !v.clienteId, half:true, ph:"es. Moncalieri"},
+      {k:"impiantoId", label:"Impianto", type:"select", rerender:true, options: v => v.clienteId ? [...impOpts(v.clienteId), ["__nuovo", "➕ Aggiungi un impianto nuovo…"]] : x.id ? [["", "— Scegli prima il cliente —"]] : [["", "Nessun impianto specifico"], ["__nuovo", "➕ Aggiungi un impianto nuovo…"]]},
       {k:"impInfo", type:"info", show: v => !!v.clienteId && !S.impianti.some(i => i.clienteId === v.clienteId) && v.impiantoId !== "__nuovo", html: () => "Questo cliente non ha ancora impianti registrati: puoi aggiungerne uno scegliendo <b>➕ Aggiungi un impianto nuovo</b>, oppure lasciare «Nessun impianto specifico»."},
       {k:"nImpTipo", label:"Tipo di impianto", type:"select", options:TIPI_IMP, def:"Split", half:true, show: v => v.impiantoId === "__nuovo"},
       {k:"nImpUbic", label:"Ubicazione", ph:"es. Soggiorno, Tetto", half:true, show: v => v.impiantoId === "__nuovo"},
@@ -771,6 +775,12 @@ function formIntervento(x = {}, dopo){
       {k:"cliTel", label:"📱 Cellulare del cliente (manca in rubrica: serve per il WhatsApp)", type:"tel", show: v => v.promemoria !== false && v.clienteId && !(byId("clienti", v.clienteId) || {}).telefono, half:true, ph:"es. 333 1234567"}
     ],
     onSave: async v => {
+      if (!v.clienteId) { // cliente nuovo scritto nel modulo: lo crea in rubrica
+        if (!nomeCompleto(v.nuovoNome, v.nuovoCognome)) { toast("Scegli il cliente dalla rubrica oppure scrivi almeno il nome del cliente nuovo", 4000); throw new Error("manca cliente"); }
+        const em = String(v.nuovoEmail || "").trim(); if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { toast("Controlla l'email del cliente", 3000); throw new Error("email"); }
+        v.clienteId = await creaClienteAMano({nome: v.nuovoNome, cognome: v.nuovoCognome, tel: v.nuovoTel, email: em, ind: v.nuovoInd, citta: v.nuovoCitta}, "Inserito a mano da un nuovo intervento");
+        if (!v.clienteId) { toast("Non sono riuscito a salvare il cliente", 3000); throw new Error("cliente"); } }
+      ["nuovoInfo", "nuovoNome", "nuovoCognome", "nuovoTel", "nuovoEmail", "nuovoInd", "nuovoCitta"].forEach(k => delete v[k]);
       if (v.impiantoId === "__nuovo") { // impianto nuovo creato insieme all'appuntamento (gli altri dati si completano dalla scheda impianto)
         v.impiantoId = await save("impianti", null, {clienteId: v.clienteId, tipo: v.nImpTipo || "Split", ubicazione: (v.nImpUbic || "").trim(), marca: (v.nImpMarca || "").trim(), modello: (v.nImpModello || "").trim()}) || ""; }
       { const ce = String(v.cliEmail || "").trim(), ct = String(v.cliTel || "").trim(), c = byId("clienti", v.clienteId), agg = {};
@@ -851,13 +861,14 @@ function formRapportino(x){
 }
 // Cliente scritto a mano nei preventivi (nome e cognome): lo crea nella rubrica e restituisce l'id
 const nomeCompleto = (n, c) => [String(n || "").trim(), String(c || "").trim()].filter(Boolean).join(" ");
-async function creaClienteAMano(d){
+async function creaClienteAMano(d, nota){
   const nome = nomeCompleto(d.nome, d.cognome); if (!nome) return "";
   const id = await save("clienti", null, {nome, nomeProprio: String(d.nome || "").trim(), cognome: String(d.cognome || "").trim(), telefono: d.tel || "", email: d.email || "",
-    indirizzo: d.ind || "", citta: d.citta || "", cap: "", tipo: "Privato", recente: true, ultimoMs: Date.now(), creatoDa: chiSono() || "", note: "Inserito a mano da un preventivo"});
+    indirizzo: d.ind || "", citta: d.citta || "", cap: "", tipo: "Privato", recente: true, ultimoMs: Date.now(), creatoDa: chiSono() || "", note: nota || "Inserito a mano da un preventivo"});
   toast("👤 " + nome + " salvato in rubrica", 3000); return id;
 }
 const CLI_A_MANO = "✏️ Cliente nuovo: scrivo nome e cognome a mano";
+const CLI_NUOVO_INT = "➕ Cliente nuovo (non in rubrica): compilo la scheda";
 function formPreventivo(p = {}){
   const y = new Date().getFullYear();
   const nextN = () => { const ns = S.preventivi.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n)); return (ns.length ? Math.max(...ns) + 1 : 1) + "/" + y; };
