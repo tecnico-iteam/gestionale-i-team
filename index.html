@@ -742,10 +742,7 @@ function formIntervento(x = {}, dopo){
   openForm({ title: x.id ? "Modifica appuntamento" : "Nuovo intervento", values: x,
     fields: [
       {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(x.id ? undefined : CLI_NUOVO_INT, v && v.clienteId), req: !!x.id, rerender:true, onChange: v => { v.impiantoId = ""; }},
-      {k:"nuovoInfo", type:"info", show: v => !x.id && !v.clienteId, html: () => `<span class="m">👤 <b>Cliente nuovo</b>: compila la sua scheda qui sotto. Viene salvato da solo in rubrica insieme all'appuntamento.</span>`},
-      {k:"nuovoNome", label:"Nome (o ragione sociale)", show: v => !x.id && !v.clienteId, half:true, ph:"es. Mario"}, {k:"nuovoCognome", label:"Cognome", show: v => !x.id && !v.clienteId, half:true, ph:"es. Rossi"},
-      {k:"nuovoTel", label:"Telefono / cellulare", type:"tel", show: v => !x.id && !v.clienteId, half:true}, {k:"nuovoEmail", label:"Email", type:"email", show: v => !x.id && !v.clienteId, half:true},
-      {k:"nuovoInd", label:"Indirizzo (dove si va)", show: v => !x.id && !v.clienteId, half:true, ph:"es. Via Roma 10"}, {k:"nuovoCitta", label:"Città", show: v => !x.id && !v.clienteId, half:true, ph:"es. Moncalieri"},
+      ...campiCliNuovo(v => !x.id && !v.clienteId, "👤 <b>Cliente nuovo</b>: compila la sua scheda qui sotto. Viene salvato da solo in rubrica insieme all'appuntamento."),
       {k:"impiantoId", label:"Impianto", type:"select", rerender:true, options: v => v.clienteId ? [...impOpts(v.clienteId), ["__nuovo", "➕ Aggiungi un impianto nuovo…"]] : x.id ? [["", "— Scegli prima il cliente —"]] : [["", "Nessun impianto specifico"], ["__nuovo", "➕ Aggiungi un impianto nuovo…"]]},
       {k:"impInfo", type:"info", show: v => !!v.clienteId && !S.impianti.some(i => i.clienteId === v.clienteId) && v.impiantoId !== "__nuovo", html: () => "Questo cliente non ha ancora impianti registrati: puoi aggiungerne uno scegliendo <b>➕ Aggiungi un impianto nuovo</b>, oppure lasciare «Nessun impianto specifico»."},
       {k:"nImpTipo", label:"Tipo di impianto", type:"select", options:TIPI_IMP, def:"Split", half:true, show: v => v.impiantoId === "__nuovo"},
@@ -776,11 +773,11 @@ function formIntervento(x = {}, dopo){
     ],
     onSave: async v => {
       if (!v.clienteId) { // cliente nuovo scritto nel modulo: lo crea in rubrica
-        if (!nomeCompleto(v.nuovoNome, v.nuovoCognome)) { toast("Scegli il cliente dalla rubrica oppure scrivi almeno il nome del cliente nuovo", 4000); throw new Error("manca cliente"); }
+        if (!nomeCliNuovo(v)) { toast("Scegli il cliente dalla rubrica oppure scrivi almeno il nome del cliente nuovo", 4000); throw new Error("manca cliente"); }
         const em = String(v.nuovoEmail || "").trim(); if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { toast("Controlla l'email del cliente", 3000); throw new Error("email"); }
-        v.clienteId = await creaClienteAMano({nome: v.nuovoNome, cognome: v.nuovoCognome, tel: v.nuovoTel, email: em, ind: v.nuovoInd, citta: v.nuovoCitta}, "Inserito a mano da un nuovo intervento");
+        v.clienteId = await creaClienteAMano({...datiCliNuovo(v), email: em}, "Inserito a mano da un nuovo intervento");
         if (!v.clienteId) { toast("Non sono riuscito a salvare il cliente", 3000); throw new Error("cliente"); } }
-      ["nuovoInfo", "nuovoNome", "nuovoCognome", "nuovoTel", "nuovoEmail", "nuovoInd", "nuovoCitta"].forEach(k => delete v[k]);
+      CAMPI_CLI_NUOVO.forEach(k => delete v[k]);
       if (v.impiantoId === "__nuovo") { // impianto nuovo creato insieme all'appuntamento (gli altri dati si completano dalla scheda impianto)
         v.impiantoId = await save("impianti", null, {clienteId: v.clienteId, tipo: v.nImpTipo || "Split", ubicazione: (v.nImpUbic || "").trim(), marca: (v.nImpMarca || "").trim(), modello: (v.nImpModello || "").trim()}) || ""; }
       { const ce = String(v.cliEmail || "").trim(), ct = String(v.cliTel || "").trim(), c = byId("clienti", v.clienteId), agg = {};
@@ -862,12 +859,28 @@ function formRapportino(x){
 // Cliente scritto a mano nei preventivi (nome e cognome): lo crea nella rubrica e restituisce l'id
 const nomeCompleto = (n, c) => [String(n || "").trim(), String(c || "").trim()].filter(Boolean).join(" ");
 async function creaClienteAMano(d, nota){
-  const nome = nomeCompleto(d.nome, d.cognome); if (!nome) return "";
-  const id = await save("clienti", null, {nome, nomeProprio: String(d.nome || "").trim(), cognome: String(d.cognome || "").trim(), telefono: d.tel || "", email: d.email || "",
-    indirizzo: d.ind || "", citta: d.citta || "", cap: "", tipo: "Privato", recente: true, ultimoMs: Date.now(), creatoDa: chiSono() || "", note: nota || "Inserito a mano da un preventivo"});
+  const priv = !d.tipo || d.tipo === "Privato", nome = priv ? nomeCompleto(d.nome, d.cognome) : String(d.nome || "").trim(); if (!nome) return "";
+  const t = k => String(d[k] || "").trim();
+  const id = await save("clienti", null, {nome, nomeProprio: priv ? t("nome") : "", cognome: priv ? t("cognome") : "", telefono: t("tel"), email: t("email"),
+    indirizzo: t("ind"), citta: t("citta"), cap: t("cap"), piva: t("piva"), referente: t("referente"), tipo: d.tipo || "Privato", recente: true, ultimoMs: Date.now(), creatoDa: chiSono() || "", note: nota || "Inserito a mano da un preventivo"});
   toast("👤 " + nome + " salvato in rubrica", 3000); return id;
 }
-const CLI_A_MANO = "✏️ Cliente nuovo: scrivo nome e cognome a mano";
+const CLI_A_MANO = "✏️ Cliente NON in rubrica: inserisco i dati a mano";
+// campi della scheda del cliente nuovo scritto a mano (moduli preventivo e intervento); `vis(v)` = quando mostrarli
+const CAMPI_CLI_NUOVO = ["nuovoInfo", "nuovoTipo", "nuovoNome", "nuovoCognome", "nuovoTel", "nuovoEmail", "nuovoInd", "nuovoCap", "nuovoCitta", "nuovoPiva", "nuovoRef"];
+const privNuovo = v => !v.nuovoTipo || v.nuovoTipo === "Privato";
+const campiCliNuovo = (vis, info) => [
+  {k:"nuovoInfo", type:"info", show: vis, html: () => `<span class="m">${info}</span>`},
+  {k:"nuovoTipo", label:"Tipo di cliente", type:"select", options:["Privato","Azienda","Condominio","Ente"], def:"Privato", show: vis, rerender:true},
+  {k:"nuovoNome", label:"Nome", show: v => vis(v) && privNuovo(v), half:true, ph:"es. Mario"}, {k:"nuovoCognome", label:"Cognome", show: v => vis(v) && privNuovo(v), half:true, ph:"es. Rossi"},
+  {k:"nuovoNome", label:"Ragione sociale / nome", show: v => vis(v) && !privNuovo(v), ph:"es. Rossi Impianti S.r.l. / Condominio Le Rose"},
+  {k:"nuovoTel", label:"Telefono / cellulare", type:"tel", show: vis, half:true}, {k:"nuovoEmail", label:"Email", type:"email", show: vis, half:true},
+  {k:"nuovoInd", label:"Indirizzo", show: vis, ph:"es. Via Roma 10"},
+  {k:"nuovoCap", label:"CAP", show: vis, half:true}, {k:"nuovoCitta", label:"Città", show: vis, half:true, ph:"es. Moncalieri"},
+  {k:"nuovoPiva", label:"P.IVA / Codice fiscale (facoltativo)", show: vis, half:true},
+  {k:"nuovoRef", label:"Referente (facoltativo)", show: v => vis(v) && !privNuovo(v), half:true}];
+const datiCliNuovo = v => ({tipo: v.nuovoTipo || "Privato", nome: v.nuovoNome, cognome: privNuovo(v) ? v.nuovoCognome : "", tel: v.nuovoTel, email: v.nuovoEmail, ind: v.nuovoInd, cap: v.nuovoCap, citta: v.nuovoCitta, piva: v.nuovoPiva, referente: v.nuovoRef});
+const nomeCliNuovo = v => privNuovo(v) ? nomeCompleto(v.nuovoNome, v.nuovoCognome) : String(v.nuovoNome || "").trim();
 const CLI_NUOVO_INT = "➕ Cliente nuovo (non in rubrica): compilo la scheda";
 function formPreventivo(p = {}){
   const y = new Date().getFullYear();
@@ -875,10 +888,7 @@ function formPreventivo(p = {}){
   openForm({ title: p.id ? "Preventivo " + (p.numero || "") : "Nuovo preventivo", values: p,
     fields: [
       {k:"clienteId", label:"Cliente", type:"select", search:true, options: v => cliOpts(CLI_A_MANO, v && v.clienteId), rerender:true},
-      {k:"nuovoInfo", type:"info", show: v => !v.clienteId, html: () => `<span class="m">Cliente nuovo: scrivi nome e cognome, viene salvato da solo in rubrica.</span>`},
-      {k:"nuovoNome", label:"Nome", show: v => !v.clienteId, half:true, ph:"es. Mario"}, {k:"nuovoCognome", label:"Cognome", show: v => !v.clienteId, half:true, ph:"es. Rossi"},
-      {k:"nuovoTel", label:"Telefono", type:"tel", show: v => !v.clienteId, half:true}, {k:"nuovoEmail", label:"Email", type:"email", show: v => !v.clienteId, half:true},
-      {k:"nuovoInd", label:"Indirizzo", show: v => !v.clienteId, half:true}, {k:"nuovoCitta", label:"Città", show: v => !v.clienteId, half:true},
+      ...campiCliNuovo(v => !v.clienteId, "👤 <b>Cliente non in rubrica</b>: scrivi qui i suoi dati. Quando salvi il preventivo viene creata da sola la sua scheda in rubrica."),
       {k:"numero", label:"Numero", def: nextN, half:true}, {k:"data", label:"Data", type:"date", def: today, half:true},
       {k:"oggetto", label:"Oggetto", ph:"es. Fornitura e posa climatizzatore dual split"},
       {k:"righe", label:"Voci", type:"rows", addLabel:"Aggiungi voce", def: () => [{descrizione:"", qta:1, prezzo:""}], newRow: () => ({descrizione:"", qta:1, prezzo:""}),
@@ -890,9 +900,10 @@ function formPreventivo(p = {}){
       {k:"validita", label:"Validità (giorni)", type:"number", def:30, half:true},
       {k:"note", label:"Condizioni / note", type:"textarea", ph:"Tempi, pagamento, detrazioni fiscali, esclusioni…"}
     ],
-    onSave: async v => { if (!v.clienteId) { if (!nomeCompleto(v.nuovoNome, v.nuovoCognome)) { toast("Scegli il cliente oppure scrivi nome e cognome", 3500); throw new Error("manca cliente"); }
-        v.clienteId = await creaClienteAMano({nome: v.nuovoNome, cognome: v.nuovoCognome, tel: v.nuovoTel, email: v.nuovoEmail, ind: v.nuovoInd, citta: v.nuovoCitta}); }
-      ["nuovoInfo", "nuovoNome", "nuovoCognome", "nuovoTel", "nuovoEmail", "nuovoInd", "nuovoCitta"].forEach(k => delete v[k]);
+    onSave: async v => { if (!v.clienteId) { if (!nomeCliNuovo(v)) { toast(privNuovo(v) ? "Scegli il cliente oppure scrivi nome e cognome" : "Scegli il cliente oppure scrivi la ragione sociale", 3500); throw new Error("manca cliente"); }
+        const em = String(v.nuovoEmail || "").trim(); if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { toast("Controlla l'email del cliente", 3000); throw new Error("email"); }
+        v.clienteId = await creaClienteAMano(datiCliNuovo(v)); }
+      CAMPI_CLI_NUOVO.forEach(k => delete v[k]);
       const im = {}; (p.righe || []).forEach(r => { if (r.img) im[r.descrizione] = {img: r.img, potenza: r.potenza || ""}; }); v.righe = (v.righe || []).filter(r => (r.descrizione || "").trim() || num(r.prezzo)).map(r => im[r.descrizione] ? {...r, ...im[r.descrizione]} : r); await save("preventivi", p.id, {...p, ...v}); toast("Preventivo salvato"); render(); },
     onDelete: p.id && puoEliminare() ? async () => { await remove("preventivi", p.id); closeModal(); render(); } : null
   });
@@ -3028,7 +3039,12 @@ function vCalc(){
   return `${!LISTINO.length ? `<div class="banner warn">Il listino è vuoto. Vai su <b>Listino</b> e importalo per cercare i prodotti General Fujitsu.</div>` : ""}
   <div class="card">
     <div class="f"><label class="lb">Cliente</label><select data-qcli>${[["", "— Seleziona cliente —"], ["__mano", CLI_A_MANO], ...cliOpts(undefined, QT.clienteId).slice(1)].map(([v, l]) => `<option value="${esc(v)}" ${QT.clienteId === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-    ${QT.clienteId === "__mano" ? `<div class="m" style="margin:-4px 0 6px">Cliente nuovo: quando crei il preventivo viene salvato da solo in rubrica.</div><div class="row wrap" style="gap:8px;margin-bottom:10px">${[["nome", "Nome", "es. Mario"], ["cognome", "Cognome", "es. Rossi"], ["tel", "Telefono", ""], ["email", "Email", ""], ["ind", "Indirizzo", ""], ["citta", "Città", ""]].map(([k, lb, ph]) => `<div class="f" style="flex:1;min-width:140px;margin:0"><label class="lb">${lb}</label><input data-qnuovo="${k}" value="${esc((QT.nuovo || {})[k] || "")}" placeholder="${ph}"></div>`).join("")}</div>` : ""}
+    ${QT.clienteId === "__mano" ? (() => { const n = QT.nuovo || {}, priv = !n.tipo || n.tipo === "Privato";
+      const inp = (k, lb, ph = "") => `<div class="f" style="flex:1;min-width:140px;margin:0"><label class="lb">${lb}</label><input data-qnuovo="${k}" value="${esc(n[k] || "")}" placeholder="${ph}"></div>`;
+      return `<div class="m" style="margin:-4px 0 6px">👤 Cliente non in rubrica: scrivi i suoi dati. Quando crei il preventivo viene salvato da solo in rubrica.</div><div class="row wrap" style="gap:8px;margin-bottom:10px">
+      <div class="f" style="flex:1;min-width:140px;margin:0"><label class="lb">Tipo di cliente</label><select data-qnuovo="tipo">${["Privato","Azienda","Condominio","Ente"].map(t => `<option ${(n.tipo || "Privato") === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      ${priv ? inp("nome", "Nome", "es. Mario") + inp("cognome", "Cognome", "es. Rossi") : inp("nome", "Ragione sociale / nome", "es. Rossi Impianti S.r.l.") + inp("referente", "Referente")}
+      ${inp("tel", "Telefono") + inp("email", "Email") + inp("ind", "Indirizzo") + inp("cap", "CAP") + inp("citta", "Città") + inp("piva", priv ? "Codice fiscale" : "P.IVA / Codice fiscale")}</div>`; })() : ""}
     <div class="f" style="margin:0"><label class="lb">Oggetto</label><input data-qobj value="${esc(QT.oggetto)}" placeholder="es. Fornitura e posa dual split General Fujitsu"></div>
   </div>
   <h3>Aggiungi prodotti dal listino</h3>
@@ -3059,7 +3075,7 @@ function vCalc(){
   <div class="acts">${righe.length ? `<button class="btn bad" data-a="qclear">Svuota</button>` : ""}<span class="sp"></span><button class="btn" data-a="qprev" ${righe.length ? "" : "disabled"}>👁 Anteprima</button><button class="btn pri" data-a="qsave" ${righe.length ? "" : "disabled"}>Crea preventivo</button></div>`;
 }
 function qtBuild(numero){
-  return {clienteId: QT.clienteId, ...(QT.clienteId === "__mano" ? {clienteTmp: {nome: nomeCompleto((QT.nuovo || {}).nome, (QT.nuovo || {}).cognome), indirizzo: (QT.nuovo || {}).ind || "", citta: (QT.nuovo || {}).citta || "", telefono: (QT.nuovo || {}).tel || "", email: (QT.nuovo || {}).email || ""}} : {}), numero, data: today(), oggetto: QT.oggetto, iva: QT.iva, sconto: 0, stato: "Bozza", validita: 30, note: QT.note,
+  return {clienteId: QT.clienteId, ...(QT.clienteId === "__mano" ? {clienteTmp: (n => ({nome: !n.tipo || n.tipo === "Privato" ? nomeCompleto(n.nome, n.cognome) : String(n.nome || "").trim(), indirizzo: n.ind || "", cap: n.cap || "", citta: n.citta || "", telefono: n.tel || "", email: n.email || "", piva: n.piva || ""}))(QT.nuovo || {})} : {}), numero, data: today(), oggetto: QT.oggetto, iva: QT.iva, sconto: 0, stato: "Bozza", validita: 30, note: QT.note,
     creatoDa: ui.modo === "comm" ? ui.comm : (ui.modo === "tecnico" ? ui.tecnico : (ui.uff || "Ufficio")), righe: QT.righe.map(r => ({descrizione: (r.codice && !r.descrizione.includes(r.codice.split("+")[0]) ? r.codice + " - " : "") + r.descrizione + (r.unita === "ore" ? ` (${num(r.qta)} h × ${eur(r.listino)})` : r.unita === "giorni" ? ` (${num(r.qta)} gg × ${eur(r.listino)})` : ""), qta: num(r.qta) || 1, prezzo: r2(rowNet(r)), ...(r.img ? {img: r.img, potenza: r.potenza || ""} : {}), ...(r.codice ? {codice: r.codice} : {}), ...(num(r.costo) ? {costo: num(r.costo)} : {}), ...(r.marca ? {marca: r.marca} : {}), ...(r.unita ? {unita: r.unita} : {})})), daPreventivatore: true};
 }
 // foto di una voce del preventivo: ridotta e salvata nella voce stessa
@@ -3100,7 +3116,7 @@ function qtAnteprima(){
 async function qtCreate(){
   if (!QT.clienteId) { toast("Scegli il cliente oppure scrivi nome e cognome di uno nuovo", 4000); return; }
   if (!QT.righe.length) return;
-  if (QT.clienteId === "__mano") { const n = QT.nuovo || {}; if (!nomeCompleto(n.nome, n.cognome)) { toast("Scrivi nome e cognome del cliente", 3500); return; }
+  if (QT.clienteId === "__mano") { const n = QT.nuovo || {}; if (!((!n.tipo || n.tipo === "Privato") ? nomeCompleto(n.nome, n.cognome) : String(n.nome || "").trim())) { toast("Scrivi il nome del cliente", 3500); return; }
     QT.clienteId = await creaClienteAMano(n); QT.nuovo = {}; qtSave(); }
   const y = new Date().getFullYear();
   const ns = S.preventivi.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n));
@@ -3114,7 +3130,7 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.dataset.qf) { const r = QT.righe[+t.dataset.qr]; if (!r) return; r[t.dataset.qf] = t.dataset.qf === "descrizione" ? t.value : t.value.replace(",", "."); qtSave(); const rt = document.querySelector(`[data-qrt="${t.dataset.qr}"]`); if (rt) rt.textContent = eur(rowNet(r) * num(r.qta)); const tt = $("#qtot"); if (tt) tt.innerHTML = qtTotHtml(); }
   else if (t.hasAttribute && t.hasAttribute("data-qobj")) { QT.oggetto = t.value; qtSave(); }
-  else if (t.dataset && t.dataset.qnuovo) { QT.nuovo = {...(QT.nuovo || {}), [t.dataset.qnuovo]: t.value}; qtSave(); }
+  else if (t.dataset && t.dataset.qnuovo) { QT.nuovo = {...(QT.nuovo || {}), [t.dataset.qnuovo]: t.value}; qtSave(); if (t.dataset.qnuovo === "tipo") render(); }
   else if (t.hasAttribute && t.hasAttribute("data-qnote")) { QT.note = t.value; qtSave(); }
 });
 document.addEventListener("change", async e => {

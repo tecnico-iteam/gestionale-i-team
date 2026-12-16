@@ -98,6 +98,9 @@ in italiano semplice, senza gergo tecnico.
 - Cliente scritto a mano nei preventivi: in `formPreventivo` (clienteId vuoto = `CLI_A_MANO`, campi nuovoNome/nuovoCognome/…) e nel preventivatore
   (`data-qcli` = "__mano", campi `data-qnuovo` → `QT.nuovo`, `clienteTmp` per l'anteprima PDF): al salvataggio `creaClienteAMano()` lo crea in rubrica
   (nome = "Nome Cognome", `nomeProprio`, `cognome`, `recente: true`). Prova `test/prova-cliente-a-mano.js`.
+- Scheda del cliente nuovo condivisa: `campiCliNuovo(vis, info)` (tipo Privato/Azienda/Condominio/Ente `nuovoTipo`, nome+cognome o ragione sociale, tel, email,
+  indirizzo, CAP, città, P.IVA/CF `nuovoPiva`, referente `nuovoRef`), `datiCliNuovo(v)`, `nomeCliNuovo(v)`, `CAMPI_CLI_NUOVO` (da togliere prima di salvare);
+  usata in `formPreventivo` e `formIntervento`; nel preventivatore gli stessi campi in `QT.nuovo` (tipo, cap, piva, referente). Prova `test/prova-prev-cliente-dati.js`.
 - Cliente nuovo nel modulo Nuovo intervento (`formIntervento`, solo se nuovo, non in modifica): cliente vuoto = `CLI_NUOVO_INT`, campi nuovoNome/nuovoCognome/
   nuovoTel/nuovoEmail/nuovoInd/nuovoCitta → `creaClienteAMano(d, nota)` prima di salvare; anche l'impianto nuovo (`__nuovo`) si può aggiungere subito. Prova `test/prova-intervento-cliente-nuovo.js`.
 - Scheda preventivo (`detPreventivo`): 👁 `anteprimaPrev(p)` (finestra aperta subito, poi blob del PDF) e ✉️ `inviaPrevMail(p)`: email (salvata nel cliente
