@@ -114,6 +114,10 @@ in italiano semplice, senza gergo tecnico.
   nuovoTel/nuovoInd, tipo, priorita (`PRIO_DF`), descrizione, tecnico, durata (ore), entro, note, stato da fare|programmato, interventoId, programmatoPer};
   `formDaFare()`, 📅 `calendarizzaDF()` = crea il cliente se scritto a mano, poi `formIntervento(x, dopo)` (dopo riceve id e valori) e segna programmato.
   Riquadro verde nel Calendario con il numero (`daFareAperti()`). Prova `test/prova-lavori-da-fare.js`.
+- Cantieri (`isCant`, `giorniInt`, `giornoLav`): con "lun–ven" (5) o "lun–sab" (6) i festivi (`festa(d)`) sono esclusi; "tutti i giorni" (7) solo se scelto apposta
+  (il trasferimento da iPhone ora usa 5). Tecnici diversi giorno per giorno: `x.squadre = {data: {tecnico, tecnico2}}`; `tecG(x, d)`, `haTecG`, `tecTxtG`, `squadraDi`;
+  `haTec` = squadra principale + tutte le squadre del cantiere. Scheda intervento → `boxSquadre()` / `formSquadra(x, d)` ("solo questo giorno" o "da qui alla fine").
+  Calendario (filtro tecnico, colori, `giornoPopup`), `settimanaTec` e pagina del tecnico usano il giorno. Prova `test/prova-squadre-cantiere.js`.
 - Giorno di oggi contornato di verde (#16a34a): `.cal .d.today`, `.list-date.oggi`, `.sg.oggi` (CSS in fondo allo <style>).
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del

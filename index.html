@@ -272,6 +272,11 @@ input[type=color][data-k]{height:46px;padding:4px 6px;cursor:pointer;background:
 .mese-tile .mt-ic{font-size:20px;line-height:1}.mese-tile b{font-size:14px;margin-top:3px}.mese-tile .mt-n{font-size:12px;color:var(--muted,#6b6b80)}.mese-tile .mt-e{font-size:12px;font-weight:700;color:var(--pri,#6c4cf1)}
 .mese-tile.vuoto{opacity:.5}.mese-tile.ora{border-color:var(--cor,#ff6b4a)}
 .mese-tile.on{background:var(--pri,#6c4cf1);border-color:var(--pri,#6c4cf1);color:#fff;opacity:1}.mese-tile.on .mt-n,.mese-tile.on .mt-e{color:#fff}
+/* squadra giorno per giorno */
+.sq-list{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.sq-g{display:flex;gap:10px;align-items:center;justify-content:space-between;text-align:left;width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;color:inherit}
+button.sq-g{cursor:pointer}.sq-g.oggi{border:2px solid #16a34a}.sq-g.cambiata{background:#fff8e6;border-color:#f0c36b}
+.sq-d{font-weight:700}.sq-t{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.sq-t i{width:10px;height:10px;border-radius:50%;display:inline-block}
 /* Giorno di oggi contornato di verde */
 .cal .d.today{border:3px solid #16a34a!important;box-shadow:0 0 0 2px rgba(22,163,74,.25)}
 .cal .d.today .dn{background:#16a34a!important;color:#fff}
@@ -358,7 +363,7 @@ const today = () => iso(new Date());
 const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
 // cantieri di più giorni: data = inizio, dataFine = fine, giorniLav 5 (lun-ven) | 6 (lun-sab) | 7 (tutti), orario oraDa-oraFine
 const isCant = x => !!(x && x.cantiere && x.data && x.dataFine && x.dataFine > x.data);
-const giornoLav = (d, gl) => { const w = new Date(d + "T12:00:00").getDay(); return +gl === 7 || (+gl === 6 ? w !== 0 : w !== 0 && w !== 6); };
+const giornoLav = (d, gl) => { const w = new Date(d + "T12:00:00").getDay(); if (+gl === 7) return true; if (typeof festa === "function" && festa(d)) return false; return +gl === 6 ? w !== 0 : w !== 0 && w !== 6; }; // festivi esclusi
 const inGiorno = (x, d) => x.data === d || (isCant(x) && d > x.data && d <= x.dataFine && giornoLav(d, x.giorniLav || 5));
 const giorniInt = x => { if (!isCant(x)) return x.data ? [x.data] : []; const o = []; for (let d = x.data, k = 0; d <= x.dataFine && k < 800; d = addDays(d, 1), k++) if (d === x.data || giornoLav(d, x.giorniLav || 5)) o.push(d); return o; };
 const fineDaDurata = (da, n, gl) => { let d = da, c = 1; for (let k = 0; c < n && k < 800; k++) { d = addDays(d, 1); if (giornoLav(d, gl || 5)) c++; } return d; };
@@ -383,7 +388,12 @@ const hm = m => { m = Math.max(0, Math.round(num(m))) || 0; return Math.floor(m/
 const sameTec = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 // un appuntamento può avere due tecnici: tecnico (principale) e tecnico2 (facoltativo)
 const tecDi = x => [x.tecnico, x.tecnico2].filter((t, i, a) => t && (i === 0 || !sameTec(t, a[0])));
-const haTec = (x, n) => tecDi(x).some(t => sameTec(t, n));
+// cantieri: squadra diversa in un giorno → x.squadre = {"AAAA-MM-GG": {tecnico, tecnico2}}; senza voce vale la squadra principale
+const squadraDi = (x, d) => d && isCant(x) && x.squadre && x.squadre[d] ? x.squadre[d] : null;
+const tecG = (x, d) => { const q = squadraDi(x, d); return q ? [q.tecnico, q.tecnico2].filter((t, i, a) => t && (i === 0 || !sameTec(t, a[0]))) : tecDi(x); };
+const haTecG = (x, n, d) => tecG(x, d).some(t => sameTec(t, n));
+const tecTxtG = (x, d) => tecG(x, d).join(" e ");
+const haTec = (x, n) => tecDi(x).some(t => sameTec(t, n)) || (isCant(x) && Object.values(x.squadre || {}).some(q => q && [q.tecnico, q.tecnico2].some(t => t && sameTec(t, n))));
 const tecTxt = x => tecDi(x).join(" e ");
 const promOn = x => x.promemoria !== false; // promemoria al cliente il giorno prima, scelto dall'ufficio
 const TEC = () => (CFG.tecnici || []).filter(t => t && t.nome);
@@ -756,7 +766,7 @@ function formIntervento(x = {}, dopo){
       {k:"dataFine", label:"Data fine", type:"date", half:true, rerender:true, show: v => !!v.cantiere, onChange: v => { v.durataGg = v.data && v.dataFine >= v.data ? giorniInt({...v, cantiere: true, dataFine: v.dataFine > v.data ? v.dataFine : ""}).length : ""; }},
       {k:"oraDa", label:"Orario di lavoro: dalle", type:"time", half:true, show: v => !!v.cantiere},
       {k:"oraFine", label:"alle", type:"time", half:true, show: v => !!v.cantiere},
-      {k:"giorniLav", label:"Giorni di lavoro", type:"select", rerender:true, show: v => !!v.cantiere, options:[["5", "Da lunedì a venerdì"], ["6", "Da lunedì a sabato"], ["7", "Tutti i giorni"]],
+      {k:"giorniLav", label:"Giorni di lavoro", type:"select", rerender:true, show: v => !!v.cantiere, options:[["5", "Da lunedì a venerdì (sabato, domenica e festivi esclusi)"], ["6", "Da lunedì a sabato (domenica e festivi esclusi)"], ["7", "Tutti i giorni, anche sabato, domenica e festivi"]],
         onChange: v => { if (num(v.durataGg) > 1 && v.data) v.dataFine = fineDaDurata(v.data, num(v.durataGg), v.giorniLav); }},
       {k:"riepCant", type:"info", show: v => !!v.cantiere, html: v => { const x = {...v, cantiere: true}; if (!isCant(x)) return "Scegli la <b>durata</b> o la <b>data di fine</b> del cantiere."; const g = giorniInt(x); return `🏗️ Dal <b>${esc(fdl(x.data))}</b> al <b>${esc(fdl(x.dataFine))}</b> · <b>${g.length} giorni</b> di lavoro · ${esc(x.oraDa || "08:00")}–${esc(x.oraFine || "17:00")}${x.ora && x.ora !== (x.oraDa || "08:00") ? ` (il primo giorno dalle ${esc(x.ora)})` : ""}`; }},
       {k:"tipo", label:"Tipo", type:"select", options:TIPI_INT, def:"Manutenzione", half:true},
@@ -1857,6 +1867,7 @@ function detIntervento(x){
       ${imp ? `<span class="k">Impianto</span><span>${esc(impName(imp))}${imp.matricola ? `<br><span class="m">Matr. ${esc(imp.matricola)}</span>` : ""}${imp.gas ? `<br><span class="m">${esc(imp.gas)}${imp.caricaKg ? " · " + esc(imp.caricaKg) + " kg" : ""}</span>` : ""}</span>` : ""}
     </div>
     ${x.descrizione ? `<div class="info" style="margin-top:10px">${esc(x.descrizione)}</div>` : ""}
+    ${isCant(x) ? boxSquadre(x, !tec) : ""}
     ${tec && x.stato !== "Programmato" && x.stato !== "Completato" && x.stato !== "Annullato" ? waTecnico(x) : ""}
     ${rapportinoHtml(x)}
     ${commVisibili(x.clienteId).length ? commBox(x.clienteId) : ""}
@@ -1877,6 +1888,7 @@ function detIntervento(x){
   ov.addEventListener("click", async e => {
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
     if (a === "edit") formIntervento(x);
+    const sq = e.target.closest("[data-sqd]"); if (sq && !tec) return formSquadra(x, sq.dataset.sqd);
     if (a === "cli") { closeModal(); ui.cliente = x.clienteId; go("clienti"); }
     if (a === "rap") formRapportino(x);
     if (a === "start") { await startJob(x); closeModal(); }
@@ -1936,12 +1948,40 @@ function vGuida(){
     ov.querySelector("[data-gnone]").hidden = n > 0; });
 }
 // ---------- viste ----------
+// 👷 squadra giorno per giorno nei cantieri: ogni giorno si possono cambiare i tecnici (x.squadre)
+function boxSquadre(x, puo){
+  const g = giorniInt(x), t = today();
+  return `<h3>👷 Tecnici giorno per giorno</h3>${puo ? `<p class="m" style="margin:-4px 0 6px">Tocca un giorno per cambiare i tecnici solo per quel giorno (o da quel giorno in poi). Sabato, domenica e festivi non ci sono${+x.giorniLav === 7 ? " (qui no: hai scelto tutti i giorni)" : +x.giorniLav === 6 ? " (il sabato sì: l'hai scelto tu)" : ""}.</p>` : ""}
+  <div class="sq-list">${g.map(d => { const q = squadraDi(x, d), ts = tecG(x, d);
+    return `<${puo ? `button type="button" data-a="sq" data-sqd="${d}"` : "div"} class="sq-g ${d === t ? "oggi" : ""} ${q ? "cambiata" : ""}"><span class="sq-d">${esc(fdl(d).replace(/^./, c => c.toUpperCase()))}</span><span class="sq-t">${ts.length ? ts.map(n => `<i style="background:${tecColor(n)}"></i>${esc(n)}`).join(" ") : "<em>Da assegnare</em>"}${q ? " 🔄" : ""}</span></${puo ? "button" : "div"}>`; }).join("")}</div>`;
+}
+function formSquadra(x, d){
+  const q = squadraDi(x, d) || {}, base = tecDi(x);
+  openForm({ title: "Tecnici di " + fdl(d), saveLabel: "Salva", values: {tecnico: q.tecnico ?? (base[0] || ""), tecnico2: q.tecnico2 ?? (base[1] || ""), fino: "giorno"},
+    intro: `<p class="m" style="margin-top:-6px">Cantiere: <b>${esc(cliName(x.clienteId))}</b>. Squadra principale: <b>${esc(tecTxt(x) || "da assegnare")}</b>.</p>`,
+    fields: [
+      {k:"tecnico", label:"Tecnico", type:"select", options: () => [["", "— Nessuno —"], ...tecnici()], half:true, rerender:true},
+      {k:"tecnico2", label:"Secondo tecnico", type:"select", options: v => [["", "— Nessuno —"], ...tecnici().filter(t => !sameTec(t, v.tecnico))], half:true},
+      {k:"fino", label:"Vale per", type:"select", options: [["giorno", "Solo questo giorno"], ["dopo", "Da questo giorno fino alla fine del cantiere"]]},
+      {k:"imp", type:"info", show: v => [v.tecnico, v.tecnico2].some(t => t && impegniDi(d, t).length), html: v => "⚠️ " + [v.tecnico, v.tecnico2].filter(t => t && impegniDi(d, t).length).map(t => `<b>${esc(primoNome(t))}</b> ha un impegno personale quel giorno`).join("<br>")}
+    ],
+    onSave: async v => {
+      const t1 = v.tecnico || v.tecnico2 || "", t2 = v.tecnico && v.tecnico2 && !sameTec(v.tecnico, v.tecnico2) ? v.tecnico2 : "";
+      const uguale = (t1 || "") === (base[0] || "") && (t2 || "") === (base[1] || "");
+      const sq = {...(x.squadre || {})}; const giorni = v.fino === "dopo" ? giorniInt(x).filter(g => g >= d) : [d];
+      giorni.forEach(g => { if (uguale) delete sq[g]; else sq[g] = {tecnico: t1, tecnico2: t2}; });
+      Object.keys(sq).forEach(g => { if (!giorniInt(x).includes(g)) delete sq[g]; });
+      await patch("interventi", x.id, {squadre: sq}); x.squadre = sq;
+      toast(v.fino === "dopo" ? `Tecnici cambiati per ${giorni.length} giorn${giorni.length === 1 ? "o" : "i"}` : "Tecnici cambiati per " + fd(d), 3000);
+      closeModal(); setTimeout(() => detIntervento(byId("interventi", x.id) || x), 60); render(); }
+  });
+}
 function intCard(x, opts = {}){
   const c = byId("clienti", x.clienteId), imp = byId("impianti", x.impiantoId);
   const nuovo = ui.modo === "ufficio" && x.rapportino && !x.verificato;
   return `<div class="card tap" data-int="${x.id}">
     <div class="row">${nuovo ? '<span class="new-dot"></span>' : ""}<span class="t">${oraDelGiorno(x, opts.giorno) ? esc(oraDelGiorno(x, opts.giorno)) + " · " : ""}${esc(c?.nome || "Cliente")}</span><span class="sp"></span>${statoChip(x)}</div>
-    <div class="m">${esc(x.tipo || "")}${imp ? " · " + esc(impName(imp)) : ""}${opts.data ? " · " + esc(fd(x.data)) : ""}${!opts.noTec ? " · " + esc(tecTxt(x) || "da assegnare") : ""}</div>
+    <div class="m">${esc(x.tipo || "")}${imp ? " · " + esc(impName(imp)) : ""}${opts.data ? " · " + esc(fd(x.data)) : ""}${!opts.noTec ? " · " + esc(tecTxtG(x, opts.giorno) || "da assegnare") + (squadraDi(x, opts.giorno) ? " 🔄" : "") : ""}</div>
     ${isCant(x) ? (() => { const g = giorniInt(x), i = g.indexOf(opts.giorno || today()); return `<div class="m" style="margin-top:2px">🏗️ <b>Cantiere</b> ${i >= 0 ? `giorno ${i + 1} di ${g.length} · ` : ""}dal ${esc(fd(x.data))} al ${esc(fd(x.dataFine))} · ${esc(x.oraDa || "08:00")}–${esc(x.oraFine || "17:00")}</div>`; })() : ""}
     ${c && addr(c) && opts.addr ? `<div class="m">${esc(addr(c))}</div>` : ""}
     ${x.rapportino ? `<div class="m" style="margin-top:4px">⏱ ${hm(x.rapportino.minutiLavoro)} · ${esc((x.rapportino.lavori || []).length)} lavori · ${esc((x.rapportino.materiali || []).length)} materiali${(x.media || []).length ? ` · 📷 ${x.media.length}` : ""}</div>` : (x.descrizione && !opts.esteso ? `<div class="m" style="margin-top:4px">${esc(x.descrizione.slice(0, 110))}</div>` : "")}
@@ -2601,8 +2641,8 @@ function vCalendario(fixedTec){
   if (!ui.calM) ui.calM = ui.calSel.slice(0, 7);
   const tec = fixedTec || ui.calTec;
   let ints = S.interventi.filter(x => x.stato !== "Annullato");
-  if (tec) ints = ints.filter(x => tec === "-" ? !x.tecnico : haTec(x, tec));
-  const byDay = {}; ints.forEach(x => giorniInt(x).forEach(d => { (byDay[d] = byDay[d] || []).push(x); }));
+  if (tec && tec !== "-") ints = ints.filter(x => haTec(x, tec));
+  const byDay = {}; ints.forEach(x => giorniInt(x).forEach(d => { if (tec && !(tec === "-" ? !tecG(x, d).length : haTecG(x, tec, d))) return; (byDay[d] = byDay[d] || []).push(x); }));
   Object.entries(byDay).forEach(([d, l]) => l.sort((a, b) => oraDelGiorno(a, d).padStart(5, "0").localeCompare(oraDelGiorno(b, d).padStart(5, "0")) || sortInt(a, b)));
   const manDay = {}; if (!fixedTec) S.impianti.forEach(i => { if (i.prossimaManutenzione) (manDay[i.prossimaManutenzione] = manDay[i.prossimaManutenzione] || []).push(i); });
   const label = x => byId("clienti", x.clienteId)?.nome || x.tipo || "Intervento";
@@ -2616,7 +2656,7 @@ function vCalendario(fixedTec){
       if (k === 35 && d.slice(0, 7) !== ui.calM) break;
       const l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
       const fs = festa(d);
-      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""} ${fs ? "festa" : ""} ${domenica(d) ? "dom" : ""} ${weekend(d) ? "we" : ""}" data-cald="${d}" ${fs ? `title="${esc(fs)}"` : ""}><span class="dn">${+d.slice(8)}</span>${fs ? `<span class="fest-lb">🇮🇹 ${esc(fs)}</span>` : ""}${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(x.tecnico)}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
+      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""} ${fs ? "festa" : ""} ${domenica(d) ? "dom" : ""} ${weekend(d) ? "we" : ""}" data-cald="${d}" ${fs ? `title="${esc(fs)}"` : ""}><span class="dn">${+d.slice(8)}</span>${fs ? `<span class="fest-lb">🇮🇹 ${esc(fs)}</span>` : ""}${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(tecG(x, d)[0] || "")}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
       d = addDays(d, 1);
     }
     grid = `<div class="cal">${["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].map(x => `<div class="hd">${x}</div>`).join("")}${cells}</div>`;
@@ -2628,7 +2668,7 @@ function vCalendario(fixedTec){
       const d = addDays(ws, k), l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
       grid += `<div class="list-date ${weekend(d) ? "we" : ""} ${festa(d) || domenica(d) ? "festa" : ""} ${d === t ? "oggi" : ""}">${esc(fdl(d))}${festa(d) ? ` · 🇮🇹 <b>${esc(festa(d))}</b>` : ""}${d === t ? " · oggi" : ""}${fixedTec ? "" : ` <button class="btn sm" style="float:right;padding:2px 8px" data-calnew="${d}">+</button>`}</div>`;
       grid += im.map(e => impCard(e, !!fixedTec)).join("");
-      grid += l.length || im.length ? l.map(x => intCard(x, {noTec: !!fixedTec, giorno: d}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : `<div class="m" style="padding:2px 4px 6px">Nessun intervento</div>`;
+      grid += l.length || im.length ? l.map(x => intCard(x, {noTec: !!fixedTec, giorno: d}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(tecG(x, d)[0] || "")}"`)).join("") : `<div class="m" style="padding:2px 4px 6px">Nessun intervento</div>`;
       if (mn.length) grid += mn.map(i => `<div class="m" style="padding:0 4px 6px">🔧 Scade manutenzione: ${esc(cliName(i.clienteId))} · ${esc(impName(i))} <button class="btn sm" data-prog="${i.id}">Programma</button></div>`).join("");
     }
   }
@@ -2645,7 +2685,7 @@ function vCalendario(fixedTec){
   ${!fixedTec && tl.length ? `<div class="legend">${tl.map(n => `<span ${ui.modo === "ufficio" ? `data-tecol="${esc(n)}" title="Tocca per cambiare il colore" style="cursor:pointer"` : ""}><i style="background:${tecColor(n)}"></i>${esc(n)}</span>`).join("")}<span><i style="background:#8a99a6"></i>Da assegnare</span></div>` : ""}
   ${ui.calView === "mese" ? `<div class="list-date" style="font-size:15px;color:var(--ink)">${esc(fdl(ui.calSel).replace(/^./, c => c.toUpperCase()))}</div>
   ${selI.map(e => impCard(e, !!fixedTec)).join("")}
-  ${selL.length ? selL.map(x => intCard(x, {noTec: !!fixedTec, addr: !!fixedTec, giorno: ui.calSel}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") : selI.length ? "" : `<div class="empty">Nessun intervento in questo giorno.</div>`}
+  ${selL.length ? selL.map(x => intCard(x, {noTec: !!fixedTec, addr: !!fixedTec, giorno: ui.calSel}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(tecG(x, ui.calSel)[0] || "")}"`)).join("") : selI.length ? "" : `<div class="empty">Nessun intervento in questo giorno.</div>`}
   ${selM.map(i => `<div class="card"><div class="row"><span class="t">🔧 Scade manutenzione · ${esc(cliName(i.clienteId))}</span></div><div class="m">${esc(impName(i))}</div><div style="margin-top:8px"><button class="btn sm" data-prog="${i.id}">Programma</button></div></div>`).join("")}` : ""}`;
 }
 
@@ -3546,7 +3586,7 @@ function settimanaTec(me, mine){
   const fine = giorni[6], stesso = lun.slice(5, 7) === fine.slice(5, 7);
   const tit = stesso ? `${+lun.slice(8)}–${+fine.slice(8)} ${MESI_LUNGHI[+fine.slice(5, 7) - 1]}` : `${+lun.slice(8)} ${MESI_IT[+lun.slice(5, 7) - 1]} – ${+fine.slice(8)} ${MESI_IT[+fine.slice(5, 7) - 1]}`;
   const col = d => {
-    const l = mine.filter(x => inGiorno(x, d)).sort((a, b) => oraDelGiorno(a, d).padStart(5, "0").localeCompare(oraDelGiorno(b, d).padStart(5, "0")));
+    const l = mine.filter(x => inGiorno(x, d) && haTecG(x, me, d)).sort((a, b) => oraDelGiorno(a, d).padStart(5, "0").localeCompare(oraDelGiorno(b, d).padStart(5, "0")));
     const ass = assenzaDi(me, d), dt = new Date(d + "T12:00:00"), we = dt.getDay() === 0 || dt.getDay() === 6;
     const fs = festa(d);
     return `<div class="sg ${d === t ? "oggi" : ""} ${d === sel ? "sel" : ""} ${we ? "we" : ""} ${fs ? "fe" : ""} ${dt.getDay() === 0 ? "dom" : ""}" data-tecg="${d}" ${fs ? `title="${esc(fs)}"` : ""}>
@@ -3589,7 +3629,8 @@ function vTecnico(){
     inviati: mine.filter(x => x.rapportino).sort((a,b) => (b.rapportino.inviatoIl || "").localeCompare(a.rapportino.inviatoIl || "")).slice(0, 30)
   };
   const gSel = ui.tecG && ui.tecG !== t ? ui.tecG : "";
-  if (gSel) F.oggi = mine.filter(x => inGiorno(x, gSel)).sort((a, b) => oraDelGiorno(a, gSel).padStart(5, "0").localeCompare(oraDelGiorno(b, gSel).padStart(5, "0")));
+  { const dd = gSel || t; F.oggi = F.oggi.filter(x => !(isCant(x) && inGiorno(x, dd) && !haTecG(x, me, dd))); }
+  if (gSel) F.oggi = mine.filter(x => inGiorno(x, gSel) && haTecG(x, me, gSel)).sort((a, b) => oraDelGiorno(a, gSel).padStart(5, "0").localeCompare(oraDelGiorno(b, gSel).padStart(5, "0")));
   const list = F[ui.tecF] || [];
   const act = x => {
     if (x.stato === "Completato") return `<div class="m" style="margin-top:6px">${x.verificato ? "✔ Verificato dall'ufficio" : "📨 Inviato all'ufficio"}</div>`;
@@ -4564,7 +4605,7 @@ const presId = (tec, d) => d + "_" + slugTec(tec);
 const presDi = (tec, d) => (S.presenze || []).find(p => p.data === d && sameTec(p.tecnico, tec));
 const minPres = p => p && p.inizio && p.fine ? Math.max(0, minsBetween(p.inizio, p.fine) - num(p.pausaMin)) : 0;
 function propostaPres(tec, d){
-  const rap = S.interventi.filter(x => x.rapportino && haTec(x, tec) && inGiorno(x, d)).map(x => x.rapportino).filter(r => r.inizio || r.fine);
+  const rap = S.interventi.filter(x => x.rapportino && haTecG(x, tec, d) && inGiorno(x, d)).map(x => x.rapportino).filter(r => r.inizio || r.fine);
   const g = (S.giornate || []).find(x => x.data === d && sameTec(x.tecnico, tec));
   const ini = [g && g.alle, ...rap.map(r => r.inizio)].filter(Boolean).sort()[0] || "";
   const fin = rap.map(r => r.fine).filter(Boolean).sort().pop() || "";
@@ -5676,7 +5717,7 @@ document.addEventListener("click", async e => {
     const c = clientePerEvento(ev), cant = !!(ev.dataFine && ev.dataFine > ev.data);
     const x = {data: ev.data, ora: ev.ora || (cant ? "08:00" : ""), clienteId: c ? c.id : "", tecnico: mioTecnico() || "", tipo: TIPI_INT.includes("Installazione") && /install/i.test(ev.titolo) ? "Installazione" : TIPI_INT.includes("Riparazione") && /ripar|guast|non funz/i.test(ev.titolo) ? "Riparazione" : "Manutenzione",
       descrizione: [ev.titolo, ev.luogo && "Luogo: " + ev.luogo, ev.note].filter(Boolean).join("\n"), daCalendarioIphone: true};
-    if (cant) Object.assign(x, {cantiere: true, dataFine: ev.dataFine, oraDa: "08:00", oraFine: "17:00", giorniLav: "7"});
+    if (cant) Object.assign(x, {cantiere: true, dataFine: ev.dataFine, oraDa: "08:00", oraFine: "17:00", giorniLav: "5"});
     formIntervento(x, async () => { try { await patch("eventiCal", ev.id, {convertito: true}); } catch(err){} });
   }
 });
@@ -5685,13 +5726,13 @@ document.addEventListener("click", async e => {
 function giornoPopup(g){
   const fixedTec = ui.calFixed, tec = fixedTec || ui.calTec;
   let l = S.interventi.filter(x => x.stato !== "Annullato" && giorniInt(x).includes(g));
-  if (tec) l = l.filter(x => tec === "-" ? !x.tecnico : haTec(x, tec));
+  if (tec) l = l.filter(x => tec === "-" ? !tecG(x, g).length : haTecG(x, tec, g));
   l.sort((a, b) => oraDelGiorno(a, g).padStart(5, "0").localeCompare(oraDelGiorno(b, g).padStart(5, "0")) || sortInt(a, b));
   const mn = fixedTec ? [] : S.impianti.filter(i => i.prossimaManutenzione === g), im = impegniDi(g, tec);
   const ov = modal(`<h2>${esc(fdl(g).replace(/^./, c => c.toUpperCase()))}${g === today() ? " · oggi" : ""}</h2>${festa(g) ? `<div class="banner" style="background:#ffeceb;color:#d93025;font-weight:700;margin-bottom:8px">🇮🇹 ${esc(festa(g))}: giorno festivo</div>` : ""}
     <p class="m" style="margin-top:-6px">${l.length ? l.length + " appuntament" + (l.length === 1 ? "o" : "i") : "Nessun appuntamento"}${im.length ? ` · ${im.length} impegn${im.length === 1 ? "o" : "i"} personal${im.length === 1 ? "e" : "i"}` : ""}${tec && tec !== "-" && !fixedTec ? " di " + esc(tec) : ""}</p>
     ${im.map(e => impCard(e, !!fixedTec)).join("")}
-    ${l.map(x => intCard(x, {noTec: !!fixedTec, addr: true, giorno: g}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(x.tecnico)}"`)).join("") || (im.length ? "" : `<div class="empty">Giornata libera 🌴</div>`)}
+    ${l.map(x => intCard(x, {noTec: !!fixedTec, addr: true, giorno: g}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(tecG(x, g)[0] || "")}"`)).join("") || (im.length ? "" : `<div class="empty">Giornata libera 🌴</div>`)}
     ${mn.map(i => `<div class="card"><div class="t">🔧 Scade manutenzione · ${esc(cliName(i.clienteId))}</div><div class="m">${esc(impName(i))}</div><div style="margin-top:8px"><button class="btn sm" data-prog="${i.id}">Programma</button></div></div>`).join("")}
     <div class="acts">${fixedTec ? "" : `<button class="btn pri" data-a="nuovo">+ Nuovo intervento</button>`}<button class="btn" data-a="imp">🩺 + Impegno</button><span class="sp"></span><button class="btn" data-a="x">Chiudi</button></div>`);
   ov.addEventListener("click", e => {
