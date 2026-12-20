@@ -14,5 +14,10 @@ const media = {m1: {id: "a.pdf", url: "https://x/a"}}, log = () => {};
   const P = dati.preventivi; assert.equal(P["nuovo-p"].numero, "13/2026"); assert.equal(P["nuovo-p"].stato, "Bozza"); assert.equal(P["nuovo-p"].righe.length, 2); assert.equal(P["nuovo-p"].documenti[0].url, "https://x/a");
   assert.equal(P["nuovo-q"].numero, "14/2026"); assert.equal(P["nuovo-q"].clienteId, "k1"); assert.equal(Object.keys(dati.clienti).length, 2); assert.deepEqual(P.b, {numero: "12/2026", righe: []});
   P["nuovo-p"].note = "modificato a mano"; await nuoviPreventivi({db, voci: [voce("p", "Beta")], media, log}); assert.equal(P["nuovo-p"].note, "modificato a mano"); assert.equal(Object.keys(P).length, 5);
+  // sostituzione di una bozza
+  dati.clienti.k1.piva = "IT01"; const sost = x => voce("q", "Alfa", {sostituisci: true, cliente: {piva: "01"}, righe: [{descrizione: "Z", qta: 1, prezzo: 5}], ...x});
+  await nuoviPreventivi({db, voci: [sost()], media, log}); assert.equal(P["nuovo-q"] .righe.length, 1); assert.equal(P["nuovo-q"].numero, "14/2026"); assert.equal(P["nuovo-q"].stato, "Bozza"); assert.equal(P["nuovo-q"].id, undefined);
+  await assert.rejects(nuoviPreventivi({db, voci: [sost({cliente: {piva: "99"}})], media, log}));
+  P["nuovo-q"].modificatoDa = "Ufficio"; await assert.rejects(nuoviPreventivi({db, voci: [sost({righe: []})], media, log})); assert.equal(P["nuovo-q"].righe.length, 1);
   console.log("OK prova-nuovo-preventivo");
 })().catch(e => { console.error(e); process.exit(1); });
