@@ -18,6 +18,7 @@ const media = {m1: {id: "a.pdf", url: "https://x/a"}}, log = () => {};
   dati.clienti.k1.piva = "IT01"; const sost = x => voce("q", "Alfa", {sostituisci: true, cliente: {piva: "01"}, righe: [{descrizione: "Z", qta: 1, prezzo: 5}], ...x});
   await nuoviPreventivi({db, voci: [sost()], media, log}); assert.equal(P["nuovo-q"] .righe.length, 1); assert.equal(P["nuovo-q"].numero, "14/2026"); assert.equal(P["nuovo-q"].stato, "Bozza"); assert.equal(P["nuovo-q"].id, undefined);
   await assert.rejects(nuoviPreventivi({db, voci: [sost({cliente: {piva: "99"}})], media, log}));
+  await nuoviPreventivi({db, voci: [sost({cliente: {nome: "Altro nome"}, righe: [{descrizione: "Y", qta: 2, prezzo: 1}]})], media, log}); assert.equal(P["nuovo-q"].clienteId, "k1"); assert.equal(P["nuovo-q"].righe[0].descrizione, "Y");
   P["nuovo-q"].modificatoDa = "Ufficio"; await assert.rejects(nuoviPreventivi({db, voci: [sost({righe: []})], media, log})); assert.equal(P["nuovo-q"].righe.length, 1);
   console.log("OK prova-nuovo-preventivo");
 })().catch(e => { console.error(e); process.exit(1); });

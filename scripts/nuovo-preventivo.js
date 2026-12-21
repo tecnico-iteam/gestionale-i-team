@@ -17,7 +17,8 @@ async function nuoviPreventivi({db, voci, media = {}, prova = false, log = conso
     if (gia && v.sostituisci) { // rifare una bozza preparata da Claude: solo se è ancora bozza, mai toccata a mano, mai firmata o inviata; il numero resta quello
       if (gia.stato !== "Bozza" || gia.modificatoDa || gia.firmaCliente || gia.inviatoIl || !/^Claude/.test(gia.creatoDa || "")) throw new Error("Bozza già modificata o inviata: non la tocco.");
       if (v.numeroAtteso && v.numeroAtteso !== gia.numero) throw new Error("Numero diverso dal previsto: non scrivo niente.");
-      const c = clienti.find(x => normPiva(v.cliente.piva) && [x.piva, x.cf].some(p => normPiva(p) === normPiva(v.cliente.piva)));
+      const c = clienti.find(x => normPiva(v.cliente.piva) && [x.piva, x.cf].some(p => normPiva(p) === normPiva(v.cliente.piva)))
+        || (!normPiva(v.cliente.piva) && clienti.find(x => x.id === gia.clienteId)); // cliente senza P.IVA: resta quello della bozza
       if (!c) throw new Error("Cliente non trovato in rubrica: non scrivo niente.");
       log(`Bozza da sostituire: ${gia.numero} · voci ${(gia.righe || []).length} → ${v.righe.length} · cliente già in rubrica`);
       if (prova) { esiti.push({id, numero: gia.numero, prova: true}); continue; }

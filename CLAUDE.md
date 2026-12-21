@@ -156,7 +156,7 @@ in italiano semplice, senza gergo tecnico.
   id fisso `arch26-<numero>`, `archivio: true`, `dataStimata`, `testoOriginale`, `documenti[]` (PDF originali in media/), cliente trovato o creato; preventivi
   del gestionale con lo stesso numero rinominati (`numeroPrima`). Prova `test/prova-unisci-preventivi.js`.
 - Preventivo nuovo preparato da Claude: `scripts/nuovo-preventivo.js` (pacchetto con `nuoviPreventivi: [{id, data, cliente, oggetto, righe, iva, validita, note, docs, numeroAtteso}]`;
-  `prova: true` = solo prossimo numero, chiave conservata): stato Bozza, tutte le voci, numero = ultimo + 1, non tocca gli altri. `sostituisci: true` = rifà la bozza con lo stesso id (stesso numero), solo se non modificata a mano né inviata. Prova `test/prova-nuovo-preventivo.js`.
+  `prova: true` = solo prossimo numero, chiave conservata): stato Bozza, tutte le voci, numero = ultimo + 1, non tocca gli altri. `sostituisci: true` = rifà la bozza con lo stesso id (stesso numero), solo se non modificata a mano né inviata (cliente senza P.IVA nel pacchetto = resta quello della bozza). Prova `test/prova-nuovo-preventivo.js`.
 - Preventivi mese per mese: `vPrevMesi()` (icone `.mese-tile` `data-prevm`, anno `data-preva`, `ui.prevM`/`ui.prevA`, `ordPrev`/`numPrev` per "8 bis"),
   scheda con 📎 `documenti` e testo originale. `formPreventivo` salva `{...p, ...v}` (non perde firma, invio, allegati). Prova `test/prova-prev-mesi.js`.
 - Nome cliente scritto a mano sulle fatture: `fatture.clienteNome` (ragione sociale), mostrato da `nomeFat(f)` ovunque (elenchi, Tabella, Excel, scadenziario,
