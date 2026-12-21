@@ -35,7 +35,10 @@ async function esegui({db, messaging, now = new Date(), log = console.log}){
   const ints = [];
   intSnap.docs.forEach(d => { const x = {id: d.id, ...d.data()}; if (x.stato !== "Programmato") return;
     if (norm(x.tecnico)) ints.push({...x, _doc: x.id, _tec: norm(x.tecnico)});
-    if (norm(x.tecnico2) && norm(x.tecnico2) !== norm(x.tecnico)) ints.push({...x, _doc: x.id + "-2", _tec: norm(x.tecnico2)}); });
+    if (norm(x.tecnico2) && norm(x.tecnico2) !== norm(x.tecnico)) ints.push({...x, _doc: x.id + "-2", _tec: norm(x.tecnico2)});
+    // altri tecnici (cantieri con tanta gente): avvisi in avvisi/{id}-t-{nome}
+    (Array.isArray(x.altriTecnici) ? x.altriTecnici : []).map(norm).filter((t, i, a) => t && t !== norm(x.tecnico) && t !== norm(x.tecnico2) && a.indexOf(t) === i)
+      .forEach(t => ints.push({...x, _doc: x.id + "-t-" + t.replace(/[^a-z0-9]+/g, "_"), _tec: t})); });
   const stati = {};
   if (ints.length) (await db.getAll(...ints.map(x => db.collection("avvisi").doc(x._doc)))).forEach(s => { stati[s.id] = s.exists ? s.data() : {}; });
   const prima = !cfgSnap.exists; // primo avvio: segna tutto come già avvisato, senza inviare nulla

@@ -35,7 +35,7 @@ async function esegui({db, messaging, now = new Date(), aspetta = false, turno, 
   const senzaRap = {};
   if (ints) ints.docs.forEach(d => { const x = d.data(); if (x.stato === "Annullato" || x.stato === "Completato" || (x.rapportino && x.rapportino.inviatoIl)) return;
     if (!(x.data === oggi || x.stato === "In corso")) return;
-    [x.tecnico, x.tecnico2].filter(Boolean).forEach(t => { senzaRap[norm(t)] = (senzaRap[norm(t)] || 0) + 1; }); });
+    [...new Set([x.tecnico, x.tecnico2, ...(Array.isArray(x.altriTecnici) ? x.altriTecnici : [])].filter(Boolean).map(norm))].forEach(t => { senzaRap[norm(t)] = (senzaRap[norm(t)] || 0) + 1; }); });
   let inviati = 0;
   for (const tec of tecnici) {
     const t = norm(tec);

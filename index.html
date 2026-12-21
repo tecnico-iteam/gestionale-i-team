@@ -387,14 +387,17 @@ const minsBetween = (a, b) => { if (!a || !b) return 0; const [h1,m1] = a.split(
 const hm = m => { m = Math.max(0, Math.round(num(m))) || 0; return Math.floor(m/60) + "h " + pad(m%60) + "m"; };
 const sameTec = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 // un appuntamento può avere due tecnici: tecnico (principale) e tecnico2 (facoltativo)
-const tecDi = x => [x.tecnico, x.tecnico2].filter((t, i, a) => t && (i === 0 || !sameTec(t, a[0])));
+// + altri tecnici (x.altriTecnici = [nomi]) per i lavori con tanta gente, es. cantieri
+const tecLista = (t1, t2, altri) => [t1, t2, ...(Array.isArray(altri) ? altri : [])].filter((t, i, a) => t && a.findIndex(u => sameTec(u, t)) === i);
+const tecDi = x => tecLista(x.tecnico, x.tecnico2, x.altriTecnici);
+const elencoNomi = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : (l[0] || "");
 // cantieri: squadra diversa in un giorno → x.squadre = {"AAAA-MM-GG": {tecnico, tecnico2}}; senza voce vale la squadra principale
 const squadraDi = (x, d) => d && isCant(x) && x.squadre && x.squadre[d] ? x.squadre[d] : null;
-const tecG = (x, d) => { const q = squadraDi(x, d); return q ? [q.tecnico, q.tecnico2].filter((t, i, a) => t && (i === 0 || !sameTec(t, a[0]))) : tecDi(x); };
+const tecG = (x, d) => { const q = squadraDi(x, d); return q ? tecLista(q.tecnico, q.tecnico2, q.altri) : tecDi(x); };
 const haTecG = (x, n, d) => tecG(x, d).some(t => sameTec(t, n));
-const tecTxtG = (x, d) => tecG(x, d).join(" e ");
-const haTec = (x, n) => tecDi(x).some(t => sameTec(t, n)) || (isCant(x) && Object.values(x.squadre || {}).some(q => q && [q.tecnico, q.tecnico2].some(t => t && sameTec(t, n))));
-const tecTxt = x => tecDi(x).join(" e ");
+const tecTxtG = (x, d) => elencoNomi(tecG(x, d));
+const haTec = (x, n) => tecDi(x).some(t => sameTec(t, n)) || (isCant(x) && Object.values(x.squadre || {}).some(q => q && tecLista(q.tecnico, q.tecnico2, q.altri).some(t => sameTec(t, n))));
+const tecTxt = x => elencoNomi(tecDi(x));
 const promOn = x => x.promemoria !== false; // promemoria al cliente il giorno prima, scelto dall'ufficio
 const TEC = () => (CFG.tecnici || []).filter(t => t && t.nome);
 const tecnici = () => { const l = TEC(); if (l.length) return l.map(t => t.nome); const s = new Set(); S.interventi.forEach(i => i.tecnico && s.add(i.tecnico)); return [...s].sort((a,b)=>a.localeCompare(b)); };
@@ -772,7 +775,8 @@ function formIntervento(x = {}, dopo){
       {k:"tipo", label:"Tipo", type:"select", options:TIPI_INT, def:"Manutenzione", half:true},
       {k:"tecnico", label:"Tecnico", type:"select", options:() => [["", "— Da assegnare —"], ...tecnici()], half:true, rerender:true},
       {k:"tecnico2", label:"Secondo tecnico (facoltativo)", type:"select", options: v => [["", "— Nessuno —"], ...tecnici().filter(t => !sameTec(t, v.tecnico))], half:true, rerender:true, show: v => !!v.tecnico},
-      {k:"impInfoTec", type:"info", show: v => !!v.data && [v.tecnico, v.tecnico2].some(t => t && impegniDi(v.data, t).length), html: v => "⚠️ " + [v.tecnico, v.tecnico2].filter(Boolean).flatMap(t => impegniDi(v.data, t).map(e => `<b>${esc(primoNome(t))}</b> ha un impegno personale: ${icoImp(e.tipo)} ${esc(e.tipo)} (${esc(oraImp(e))})`)).join("<br>")},
+      {k:"altriTecnici", label:"👷 Altri tecnici (spunta tutti quelli che servono, es. in un cantiere)", type:"checks", show: v => !!v.tecnico && !!v.tecnico2, options: v => tecnici().filter(t => !sameTec(t, v.tecnico) && !sameTec(t, v.tecnico2))},
+      {k:"impInfoTec", type:"info", show: v => !!v.data && tecLista(v.tecnico, v.tecnico2, v.altriTecnici).some(t => impegniDi(v.data, t).length), html: v => "⚠️ " + tecLista(v.tecnico, v.tecnico2, v.altriTecnici).flatMap(t => impegniDi(v.data, t).map(e => `<b>${esc(primoNome(t))}</b> ha un impegno personale: ${icoImp(e.tipo)} ${esc(e.tipo)} (${esc(oraImp(e))})`)).join("<br>")},
       {k:"descrizione", label:"Cosa c'è da fare", type:"textarea", ph:"Richiesta del cliente, problema segnalato…"},
       {k:"materialiPrevisti", label:"Materiale da portare (il tecnico lo vede la sera prima)", type:"rows", addLabel:"Aggiungi materiale", newRow: () => ({articoloId:"", descrizione:"", qta:1}),
         cols:[{k:"articoloId", type:"select", options: magOpts, w:3}, {k:"descrizione", label:"Descrizione (se altro)", w:2}, {k:"qta", label:"Q.tà", type:"number", w:1}]},
@@ -797,7 +801,7 @@ function formIntervento(x = {}, dopo){
       ["nImpTipo", "nImpUbic", "nImpMarca", "nImpModello", "impInfo", "impInfoTec", "cliEmail", "cliTel"].forEach(k => delete v[k]);
       if (v.cantiere && !isCant(v)) { toast("Metti la durata o una data di fine dopo la data di inizio"); throw new Error("fine"); }
       if (!v.cantiere) { v.dataFine = ""; v.durataGg = ""; } else v.durataGg = giorniInt(v).length;
-      if (!v.tecnico || sameTec(v.tecnico2, v.tecnico)) v.tecnico2 = ""; v.materialiPrevisti = (v.materialiPrevisti || []).filter(m => m.articoloId || (m.descrizione || "").trim()); const nid = await save("interventi", x.id, v); if (x.id) closeModal(); if (dopo) await dopo(x.id || nid, v); toast("Appuntamento salvato"); render(); },
+      if (!v.tecnico || sameTec(v.tecnico2, v.tecnico)) v.tecnico2 = ""; v.altriTecnici = v.tecnico && v.tecnico2 ? tecLista("", "", v.altriTecnici).filter(t => !sameTec(t, v.tecnico) && !sameTec(t, v.tecnico2)) : []; v.materialiPrevisti = (v.materialiPrevisti || []).filter(m => m.articoloId || (m.descrizione || "").trim()); const nid = await save("interventi", x.id, v); if (x.id) closeModal(); if (dopo) await dopo(x.id || nid, v); toast("Appuntamento salvato"); render(); },
     onDelete: x.id && puoEliminare() ? async () => { await remove("interventi", x.id); closeModal(); toast("Intervento eliminato"); render(); } : null
   });
 }
@@ -1957,19 +1961,21 @@ function boxSquadre(x, puo){
 }
 function formSquadra(x, d){
   const q = squadraDi(x, d) || {}, base = tecDi(x);
-  openForm({ title: "Tecnici di " + fdl(d), saveLabel: "Salva", values: {tecnico: q.tecnico ?? (base[0] || ""), tecnico2: q.tecnico2 ?? (base[1] || ""), fino: "giorno"},
+  openForm({ title: "Tecnici di " + fdl(d), saveLabel: "Salva", values: {tecnico: q.tecnico ?? (base[0] || ""), tecnico2: q.tecnico2 ?? (base[1] || ""), altri: squadraDi(x, d) ? (q.altri || []) : base.slice(2), fino: "giorno"},
     intro: `<p class="m" style="margin-top:-6px">Cantiere: <b>${esc(cliName(x.clienteId))}</b>. Squadra principale: <b>${esc(tecTxt(x) || "da assegnare")}</b>.</p>`,
     fields: [
       {k:"tecnico", label:"Tecnico", type:"select", options: () => [["", "— Nessuno —"], ...tecnici()], half:true, rerender:true},
-      {k:"tecnico2", label:"Secondo tecnico", type:"select", options: v => [["", "— Nessuno —"], ...tecnici().filter(t => !sameTec(t, v.tecnico))], half:true},
+      {k:"tecnico2", label:"Secondo tecnico", type:"select", options: v => [["", "— Nessuno —"], ...tecnici().filter(t => !sameTec(t, v.tecnico))], half:true, rerender:true},
+      {k:"altri", label:"👷 Altri tecnici", type:"checks", show: v => !!v.tecnico && !!v.tecnico2, options: v => tecnici().filter(t => !sameTec(t, v.tecnico) && !sameTec(t, v.tecnico2))},
       {k:"fino", label:"Vale per", type:"select", options: [["giorno", "Solo questo giorno"], ["dopo", "Da questo giorno fino alla fine del cantiere"]]},
-      {k:"imp", type:"info", show: v => [v.tecnico, v.tecnico2].some(t => t && impegniDi(d, t).length), html: v => "⚠️ " + [v.tecnico, v.tecnico2].filter(t => t && impegniDi(d, t).length).map(t => `<b>${esc(primoNome(t))}</b> ha un impegno personale quel giorno`).join("<br>")}
+      {k:"imp", type:"info", show: v => tecLista(v.tecnico, v.tecnico2, v.altri).some(t => impegniDi(d, t).length), html: v => "⚠️ " + tecLista(v.tecnico, v.tecnico2, v.altri).filter(t => impegniDi(d, t).length).map(t => `<b>${esc(primoNome(t))}</b> ha un impegno personale quel giorno`).join("<br>")}
     ],
     onSave: async v => {
       const t1 = v.tecnico || v.tecnico2 || "", t2 = v.tecnico && v.tecnico2 && !sameTec(v.tecnico, v.tecnico2) ? v.tecnico2 : "";
-      const uguale = (t1 || "") === (base[0] || "") && (t2 || "") === (base[1] || "");
+      const altri = t1 && t2 ? tecLista("", "", v.altri).filter(t => !sameTec(t, t1) && !sameTec(t, t2)) : [];
+      const uguale = tecLista(t1, t2, altri).join("|").toLowerCase() === base.join("|").toLowerCase();
       const sq = {...(x.squadre || {})}; const giorni = v.fino === "dopo" ? giorniInt(x).filter(g => g >= d) : [d];
-      giorni.forEach(g => { if (uguale) delete sq[g]; else sq[g] = {tecnico: t1, tecnico2: t2}; });
+      giorni.forEach(g => { if (uguale) delete sq[g]; else sq[g] = {tecnico: t1, tecnico2: t2, altri}; });
       Object.keys(sq).forEach(g => { if (!giorniInt(x).includes(g)) delete sq[g]; });
       await patch("interventi", x.id, {squadre: sq}); x.squadre = sq;
       toast(v.fino === "dopo" ? `Tecnici cambiati per ${giorni.length} giorn${giorni.length === 1 ? "o" : "i"}` : "Tecnici cambiati per " + fd(d), 3000);
@@ -3509,7 +3515,7 @@ function formTecnico(t = {}, idx = -1){
       const code = String(v.codice).trim().toUpperCase();
       if (TEC().some((x, i) => i !== idx && (x.codice || "").toUpperCase() === code)) { toast("Codice già usato da un altro tecnico"); throw new Error("dup"); }
       const list = TEC().slice(); const item = {nome: v.nome.trim(), codice: code, telefono: v.telefono || "", ruolo: v.ruolo || "", email: String(v.email || "").trim().toLowerCase(), patentino: v.patentino || "", patScad: v.patScad || "", note: v.note || "", colore: /^#[0-9a-f]{6}$/i.test(v.colore || "") ? v.colore : ""};
-      if (idx >= 0) { const old = list[idx]; list[idx] = item; if (old.nome !== item.nome) { for (const x of S.interventi.filter(x => haTec(x, old.nome))) { try { await patch("interventi", x.id, sameTec(x.tecnico, old.nome) ? {tecnico: item.nome} : {tecnico2: item.nome}); } catch(e){} } } }
+      if (idx >= 0) { const old = list[idx]; list[idx] = item; if (old.nome !== item.nome) { for (const x of S.interventi.filter(x => haTec(x, old.nome))) { try { await patch("interventi", x.id, sameTec(x.tecnico, old.nome) ? {tecnico: item.nome} : sameTec(x.tecnico2, old.nome) ? {tecnico2: item.nome} : {altriTecnici: (x.altriTecnici || []).map(t => sameTec(t, old.nome) ? item.nome : t)}); } catch(e){} } } }
       else list.push(item);
       await saveTecnici(list); toast(`Tecnico salvato · codice ${code}`); setTimeout(vTecnici, 300);
     },

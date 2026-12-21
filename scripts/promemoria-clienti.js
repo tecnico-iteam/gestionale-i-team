@@ -29,7 +29,7 @@ function componi(x, c){
   const quando = `domani, ${giornoLungo(x.data)}${x.ora ? ", alle " + x.ora : ""}`;
   const dove = [c.indirizzo, c.citta].filter(Boolean).join(", ");
   const lavoro = String(x.tipo || "intervento").toLowerCase();
-  const tec = [x.tecnico, x.tecnico2].filter((t, i, a) => t && (i === 0 || String(t).trim().toLowerCase() !== String(a[0] || "").trim().toLowerCase()));
+  const tec = [x.tecnico, x.tecnico2, ...(Array.isArray(x.altriTecnici) ? x.altriTecnici : [])].filter((t, i, a) => t && (i === 0 || String(t).trim().toLowerCase() !== String(a[0] || "").trim().toLowerCase()));
   const oggetto = `⚠️ Promemoria: appuntamento ${UFFICIO.nome} domani${x.ora ? " alle " + x.ora : ""}`;
   const righe = [
     `Gentile ${c.nome || "cliente"},`,
