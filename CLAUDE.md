@@ -124,6 +124,9 @@ in italiano semplice, senza gergo tecnico.
 - Più di due tecnici su un lavoro: `interventi.altriTecnici = [nomi]` (spunte "👷 Altri tecnici" in `formIntervento`, compaiono quando c'è il secondo tecnico) e
   `squadre[d].altri` in `formSquadra`. `tecLista(t1, t2, altri)` toglie i doppioni; `tecDi`/`tecG`/`haTec` li includono, `tecTxt` = `elencoNomi()` ("A, B e C").
   Script: avvisi.js (stato `avvisi/{id}-t-{nome}`), allarmi.js e promemoria-clienti.js li contano. Prova `test/prova-tutti-tecnici.js`.
+- 📚 Manuali tecnici (tab Gestione `manuali` → `vManuali(false)`; tecnici dal ☰ Menu voce `manuali` → `vManuali(true)`, solo lettura): `manuali/{id}` =
+  {titolo, categoria (`CAT_MAN`), marca, modello, note, url, fileId, dimensione, nomeFile}; PDF in Storage `media/`. ⬆ `caricaManuali()` (più file insieme; nome
+  "Categoria - Marca - Titolo.pdf" compila da solo, altrimenti `catDaNome()`), ✏️ `formManuale()`. Regole: legge `active()`, scrive `office()`. Prova `test/prova-manuali.js`.
 - Giorno di oggi contornato di verde (#16a34a): `.cal .d.today`, `.list-date.oggi`, `.sg.oggi` (CSS in fondo allo <style>).
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del

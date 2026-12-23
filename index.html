@@ -307,7 +307,7 @@ const AZIENDA = {nome: "iTeam", legale: "Via dei Mille 2, 10024 Moncalieri (TO)"
 // Biglietto da visita virtuale (pulsante QR in alto a sinistra): riferimenti dell'ufficio sempre presenti
 const BIGLIETTO = {email: "ufficio@iteamservice.it", servizi: "Impianti di climatizzazione - Impianti fotovoltaici", via: "Via dei Mille 2", citta: "Moncalieri", prov: "TO", cap: "10024"};
 const aziendaTxt = () => `${AZIENDA.ragione}\n${AZIENDA.attivita}\nSede legale: ${AZIENDA.legale}\nSede operativa: ${AZIENDA.operativa}\nTel. ${AZIENDA.tel}\nEmail: ${AZIENDA.email} - PEC: ${AZIENDA.pec}\nP.IVA ${AZIENDA.piva} - SDI ${AZIENDA.sdi}`;
-const COLS = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","promemoriaClienti","contratti","ordini","comunicazioni","lavoriDaFare"];
+const COLS = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","promemoriaClienti","contratti","ordini","comunicazioni","lavoriDaFare","manuali"];
 let LISTINO = [];
 const DEFAULT_LAVORI = [
   "Pulizia filtri unità interna","Sanificazione batteria / evaporatore","Pulizia unità esterna / condensatore",
@@ -3648,10 +3648,10 @@ function vTecnico(){
     return `<div class="row tec-act" style="margin-top:10px;gap:6px">${x.stato === "Programmato" ? `<button class="btn" style="flex:1" data-start="${x.id}">▶ Inizia</button>` : `<span class="chip warn">Iniziato ${esc(x.inizioReale || x.rapportino?.inizio || "")}</span>`}${commVisibili(x.clienteId).length ? `<button class="btn" style="flex:none" data-commcli="${x.clienteId}" title="Documenti della commessa" aria-label="Documenti della commessa">📁 ${commVisibili(x.clienteId).reduce((n, c) => n + docVisibili(c).length, 0)}</button>` : ""}${assetsNS ? `<button class="btn" style="flex:none" data-media="${x.id}" title="Foto e video">📷${(x.media || []).length ? " " + x.media.length : ""}</button>` : ""}<button class="btn pri" style="flex:2" data-rap="${x.id}">📝 Rapportino</button></div>` + (x.stato !== "Programmato" ? waTecnico(x) : "");
   };
   const VOCI = [["prossimi", "📋", `Prossimi lavori (${F.prossimi.length})`], ["cal", "📅", "Calendario del mese"], ["cli", "👥", "Clienti"], ["inviati", "📨", "Rapportini inviati"],
-    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["liberi", "🙋", `Lavori da assegnare (${free.length})`]];
+    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["manuali", "📚", "Manuali tecnici"], ["liberi", "🙋", `Lavori da assegnare (${free.length})`]];
   if (ui.tecF !== "oggi") {
     const v = VOCI.find(x => x[0] === ui.tecF) || ["", "", ""];
-    const corpo = ui.tecF === "cal" ? vCalendario(me) : ui.tecF === "cli" ? vTecClienti() : ui.tecF === "furgone" ? vTecFurgone() : ui.tecF === "ore" ? bottoneSveglia() + vMieOre(me)
+    const corpo = ui.tecF === "cal" ? vCalendario(me) : ui.tecF === "manuali" ? vManuali(true) : ui.tecF === "cli" ? vTecClienti() : ui.tecF === "furgone" ? vTecFurgone() : ui.tecF === "ore" ? bottoneSveglia() + vMieOre(me)
       : ui.tecF === "liberi" ? (free.length ? free.map(x => intCard(x, {noTec: true, data: true, addr: true, actions: `<div style="margin-top:8px"><button class="btn sm" data-take="${x.id}">Prendo io</button></div>`})).join("") : empty("Nessun lavoro da assegnare."))
       : `${ui.tecF === "prossimi" && list.length ? `<button class="btn" style="width:100%;margin-bottom:10px" data-ics="all">📅 Metti tutti i miei appuntamenti nel calendario del telefono</button>` : ""}
         ${list.length ? (ui.tecF === "prossimi" ? groupByDate(list, {noTec: true, addr: true}) : list.map(x => intCard(x, {noTec: true, addr: true, data: x.data !== t && !isCant(x), actions: ui.tecF === "inviati" ? "" : act(x)})).join("")) : empty("Niente qui.")}`;
@@ -3673,7 +3673,7 @@ function menuTecnico(){
   const t = today(), me = ui.tecnico, free = S.interventi.filter(x => !x.tecnico && x.stato === "Programmato" && x.data >= addDays(t, -7));
   const pross = S.interventi.filter(x => haTec(x, me) && x.stato !== "Annullato" && x.data > t && x.stato !== "In corso");
   const voci = [["prossimi", "📋", `Prossimi lavori (${pross.length})`], ["cal", "📅", "Calendario del mese"], ["cli", "👥", "Clienti"], ["inviati", "📨", "Rapportini inviati"],
-    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["liberi", "🙋", `Lavori da assegnare (${free.length})`]];
+    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["manuali", "📚", "Manuali tecnici"], ["liberi", "🙋", `Lavori da assegnare (${free.length})`]];
   const ov = modal(`<h2>Menu</h2><button class="btn pri big" data-m="tecnew" style="margin-bottom:10px">+ Lavoro non programmato</button>
     ${voci.map(([k, i, l]) => `<button class="btn" data-m="${k}" style="width:100%;justify-content:flex-start;text-align:left;margin-bottom:6px">${i} ${esc(l)}</button>`).join("")}
     <div class="acts"><span class="sp"></span><button class="btn" data-m="x">Chiudi</button></div>`);
@@ -5820,6 +5820,65 @@ document.addEventListener("click", e => {
   if (d.dfcal && x) return calendarizzaDF(x);
   if (d.dfint) { const i = byId("interventi", d.dfint); if (i && typeof detIntervento === "function") detIntervento(i); }
 });
+// ---------- 📚 Manuali tecnici (manuali/{id} = {titolo, categoria, marca, modello, note, url, fileId, ext, dimensione, da, il}) ----------
+// li carica l'ufficio (Gestione → Manuali), li consultano tutti (tecnici dal ☰ Menu). File in Storage media/.
+const CAT_MAN = ["Climatizzazione", "Ventilazione", "Caldaie e termoregolazione", "Pompe e idraulica", "Cancelli e automazioni", "Citofonia e domotica", "Antifurto e videosorveglianza", "Fotovoltaico", "Strumenti", "Altro"];
+const catDaNome = n => { const t = n.toLowerCase();
+  return /clima|split|mitsubishi|fujitsu|general|daikin|innova|aermec|ventilconv|airzone|fcli|vmf|frico|barriera/.test(t) ? "Climatizzazione" : /pulse|vmc|ventilaz|recuperat/.test(t) ? "Ventilazione"
+    : /caldai|ariston|viessmann|termostat|hybrid|ibrid/.test(t) ? "Caldaie e termoregolazione" : /pompa|matra|inverter.*pomp|idraul|collettor/.test(t) ? "Pompe e idraulica"
+    : /cancell|brainy|attuatore|topp|movidoor|serrand|automaz|motore/.test(t) ? "Cancelli e automazioni" : /citofon|elvox|bticino|buzzer|videocit|tapparell/.test(t) ? "Citofonia e domotica"
+    : /antifurt|allarm|risco|bentel|telecam/.test(t) ? "Antifurto e videosorveglianza" : /fotovolt|pannell|solar|batteri/.test(t) ? "Fotovoltaico" : /testo|manometr|strument|cercafug/.test(t) ? "Strumenti" : "Altro"; };
+const mb = n => !n ? "" : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(n > 10485760 ? 0 : 1).replace(".", ",") + " MB";
+function vManuali(tec){
+  const q = (ui.q || "").toLowerCase().trim(), cat = ui.manCat || "";
+  const tutti = (S.manuali || []).slice().sort((a, b) => (a.marca || "").localeCompare(b.marca || "") || (a.titolo || "").localeCompare(b.titolo || ""));
+  const l = tutti.filter(m => (!cat || m.categoria === cat) && (!q || [m.titolo, m.marca, m.modello, m.categoria, m.note].join(" ").toLowerCase().includes(q)));
+  const cats = CAT_MAN.filter(c => tutti.some(m => m.categoria === c));
+  const card = m => `<div class="card tap row" data-manopen="${m.id}" style="gap:10px"><span style="font-size:26px">📄</span><span style="flex:1;min-width:0"><span class="t">${esc(m.titolo || "Manuale")}</span>
+    <div class="m">${esc([m.marca, m.modello].filter(Boolean).join(" · "))}${m.dimensione ? ` · ${mb(m.dimensione)}` : ""}</div>${m.note ? `<div class="m" style="font-style:italic">${esc(m.note)}</div>` : ""}</span>
+    ${tec ? "" : `<button class="btn sm" data-manedit="${m.id}">✏️</button>`}</div>`;
+  return `${tec ? "" : `<p class="m">Manuali di installazione, schemi e schede tecniche. I tecnici li trovano nel loro ☰ Menu → 📚 Manuali tecnici e li aprono dal telefono.<br>Puoi caricarne tanti insieme: se il nome del file è "Categoria - Marca - Titolo", il gestionale compila tutto da solo.</p>
+    <button class="btn pri big" data-manup style="width:100%;margin-bottom:10px">⬆ Carica manuali (PDF)</button>`}
+  <input class="search" placeholder="Cerca per marca, modello, tipo… (es. Mitsubishi, cancello, citofono)" value="${esc(ui.q)}" data-q>
+  ${cats.length > 1 ? `<div class="row wrap" style="gap:6px;margin-bottom:10px"><button class="chip ${!cat ? "ok" : ""}" data-mancat="">Tutti (${tutti.length})</button>${cats.map(c => `<button class="chip ${cat === c ? "ok" : ""}" data-mancat="${esc(c)}">${esc(c)} (${tutti.filter(m => m.categoria === c).length})</button>`).join("")}</div>` : ""}
+  ${l.length ? CAT_MAN.filter(c => l.some(m => m.categoria === c)).map(c => `<h3>${esc(c)}</h3>${l.filter(m => m.categoria === c).map(card).join("")}`).join("")
+    : empty(tutti.length ? "Nessun manuale trovato." : tec ? "Non ci sono ancora manuali caricati." : "Non ci sono ancora manuali: tocca ⬆ Carica manuali.")}`;
+}
+function formManuale(m){
+  openForm({ title: "Manuale", values: {...m},
+    fields: [{k:"titolo", label:"Titolo", req:true}, {k:"categoria", label:"Categoria", type:"select", options: CAT_MAN, half:true}, {k:"marca", label:"Marca", half:true},
+      {k:"modello", label:"Modelli (facoltativo)", ph:"es. MXZ-5F102VF, PEAD-M50JA2"}, {k:"note", label:"Note per i tecnici (facoltativo)", type:"textarea"}],
+    onSave: async v => { const {id, ...resto} = {...m, ...v}; await save("manuali", m.id, resto); toast("Manuale salvato"); render(); },
+    onDelete: puoEliminare() ? async () => { if (!(await ask(`Togliere "${m.titolo}" dai manuali?`))) return; await remove("manuali", m.id); closeModal(); toast("Manuale tolto"); render(); } : null });
+}
+function caricaManuali(){
+  if (!assetsNS) { toast("Il caricamento dei file non è attivo. Controlla la connessione.", 4500); return; }
+  const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = "application/pdf,.pdf";
+  inp.onchange = async () => {
+    const files = [...inp.files]; if (!files.length) return; let ok = 0, i = 0;
+    for (const f of files) {
+      i++; toast(`Caricamento ${i} di ${files.length}: ${f.name}`, 300000);
+      if (f.size > 45 * 1048576) { clearToasts(); toast(`Troppo grande: ${f.name} (massimo 45 MB)`, 5000); continue; }
+      try {
+        const up = await assetsNS.upload(new Blob([await f.arrayBuffer()], {type: "application/pdf"}), {type: "application/pdf"});
+        const nome = String(f.name || "Manuale").replace(/\.pdf$/i, "").replace(/_/g, " ").trim(), parti = nome.split(/\s+-\s+/);
+        const categoria = parti.length >= 3 && CAT_MAN.includes(parti[0]) ? parti[0] : catDaNome(nome);
+        const marca = parti.length >= 3 ? parti[1] : parti.length === 2 ? parti[0] : "", titolo = parti.length >= 3 ? parti.slice(2).join(" - ") : parti[parti.length - 1];
+        await save("manuali", null, {titolo, categoria, marca, url: up.url, fileId: up.id, ext: "pdf", dimensione: f.size, nomeFile: f.name, da: chiSono() || "", il: new Date().toISOString()}); ok++;
+      } catch(e) { clearToasts(); toast(`Non riesco a caricare "${f.name}".` + errDet(e), 6000); }
+    }
+    clearToasts(); if (ok) toast(`📚 ${ok} manual${ok === 1 ? "e caricato" : "i caricati"}`, 3500); render();
+  };
+  inp.click();
+}
+document.addEventListener("click", e => {
+  if (e.target.closest(".ov")) return;
+  const el = e.target.closest("[data-manup],[data-manedit],[data-manopen],[data-mancat]"); if (!el) return; const d = el.dataset;
+  if (d.manup !== undefined) return caricaManuali();
+  if (d.mancat !== undefined) { ui.manCat = d.mancat; return render(); }
+  if (d.manedit) { e.stopPropagation(); const m = (S.manuali || []).find(x => x.id === d.manedit); if (m) formManuale(m); return; }
+  if (d.manopen) { const m = (S.manuali || []).find(x => x.id === d.manopen); if (m && m.url) window.open(m.url, "_blank"); }
+});
 // ---- pagina Altro ----
 const ALTRO = () => [
   ["margini", "📈", "Margini", "Quanto guadagni su ogni intervento e preventivo"],
@@ -5830,6 +5889,7 @@ const ALTRO = () => [
   ["contratti", "📝", "Contratti di manutenzione", "Canoni, rinnovi e visite"],
   ["lettere", "✉️", "Lettere e comunicazioni", "Scrivi una lettera su carta intestata iTeam e scaricala in PDF"],
   ["dafare", "📋", "Lavori da eseguire", "Segna i lavori da fare e poi mettili in calendario"],
+  ["manuali", "📚", "Manuali tecnici", "Manuali di installazione e schede tecniche da consultare (anche i tecnici)"],
   ...(uffVero() ? [["fgas", "🧊", "Registro F-gas", "Interventi da comunicare e controlli perdite"],
     ["libretti", "📘", "Libretti e catasto", "Catasto CIT e rapporti di efficienza"],
     ["detr", "🧾", "Detrazioni fiscali", "Documenti e comunicazione ENEA"],
@@ -5985,7 +6045,7 @@ document.addEventListener("click", async e => {
     try { await db.collection("cestino").doc(d.cestdel).delete(); CEST.cestino = CEST.cestino.filter(x => x.id !== d.cestdel); toast("Eliminato per sempre"); render(); } catch(err) { writeErr(err); } }
 });
 function vAltro(){
-  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere, dafare: vDaFare};
+  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere, dafare: vDaFare, manuali: () => vManuali(false)};
   const cur = ALTRO().find(a => a[0] === ui.altro);
   if (cur && V[cur[0]]) return `<button class="btn sm" data-altro="">← Gestione</button><h2 style="margin-top:12px">${cur[1]} ${esc(cur[2])}</h2>${V[cur[0]]()}`;
   return `<h2>Gestione</h2><div class="tiles">${ALTRO().map(([k, ic, t, d]) => `<div class="tile" data-altro="${k}"><div style="font-size:24px">${ic}</div><div class="t" style="margin-top:4px">${esc(t)}</div><div class="l">${esc(d)}</div></div>`).join("")}</div>`;

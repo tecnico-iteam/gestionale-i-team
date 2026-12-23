@@ -339,7 +339,7 @@ function openPasswords(){
   });
 }
 function confirmBox(m){ return window.confirm(m); }
-const COLLEZIONI = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","contratti","ordini","comunicazioni","lavoriDaFare","contabilita","crediti","spese","cantieri","costiCantiere","presenze","fgasOps","detrazioni","mezzi","attrezzature","oreLibere","magazzinoPrezzi","commesseRiservate","config"];
+const COLLEZIONI = ["clienti","impianti","interventi","preventivi","fatture","magazzino","listino","dico","commesse","contratti","ordini","comunicazioni","lavoriDaFare","manuali","contabilita","crediti","spese","cantieri","costiCantiere","presenze","fgasOps","detrazioni","mezzi","attrezzature","oreLibere","magazzinoPrezzi","commesseRiservate","config"];
 async function backup(){
   toastMsg("Preparo il backup…");
   const out = {app: "iteam-gestionale", creato: new Date().toISOString(), collections: {}};
