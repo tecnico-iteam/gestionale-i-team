@@ -24,6 +24,9 @@ in italiano semplice, senza gergo tecnico.
   (prezzo netto) + elettroutensili/utensili dai cataloghi Power Tools 2026/2025 e Passione Utensili 2026 (prezzo = listino − 30,8%, sconto stimato
   dall'unico articolo in comune con l'offerta; `listinoFornitore`/`scontoFornitore`), foto in `img/fornitori/wurth/`. L'importazione in magazzino
   crea da sola una spunta + ricarico per ogni listino `costo: true` di BUNDLES.
+  RICARICO: non si chiede più al caricamento (`loadBundle`: prezzo = costo); si decide in ogni preventivo: `QT.ric` (campo `data-qric` nel preventivatore,
+  predefinito 30), `prezzoDaCosto(c)`, voci `daCosto: true` ricalcolate da `qtRicalcola()` (cambiare a mano il prezzo toglie `daCosto`); `prezzoLst(it)` mostra
+  "costo …" nel listino; nell'importazione in magazzino il ricarico è facoltativo. Prova `test/prova-ricarico-preventivo.js`.
   `n` in BUNDLES = numero articoli del file: se nel listino ce ne sono meno compare "Aggiorna". Foto prese dai cataloghi
   dei fornitori in `img/fornitori/` (campo `img`); senza foto si usa un disegno di `ICONS`/`iconFor()` (regole `r0` per i fornitori).
 

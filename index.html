@@ -2709,15 +2709,10 @@ const BUNDLES = [
 ];
 async function loadBundle(file, ricarico){
   const b = BUNDLES.find(x => x.file === file); if (!b) return;
-  // listino con prezzi d'acquisto (es. Tecnosystemi): prima chiedo il ricarico per il prezzo al cliente
-  if (b.costo && ricarico === undefined) return openForm({ title: "Carica " + b.marca, saveLabel: "Carica", values: {ric: ""},
-    intro: `<p class="m" style="margin-top:-6px">I prezzi di questo listino sono i <b>tuoi costi netti</b>. Nel preventivatore il prezzo sarà costo + ricarico.</p>`,
-    fields: [{k:"ric", label:"Ricarico per il cliente %", type:"number", req:true},
-      {k:"ex", type:"info", html: v => `Es. costo 10 € → cliente <b>${eur(10 * (1 + num(v.ric) / 100))}</b>`}],
-    onSave: async v => { setTimeout(() => loadBundle(file, num(v.ric)), 50); } });
+  // listino con prezzi d'acquisto (es. Sacchi): si carica il COSTO netto; il ricarico si decide in ogni preventivo (QT.ric)
   toast("Carico " + b.marca + "…", 60000);
   try {
-    const data = await (await fetch(file)).json(); const items = (data.items || []).map(i => ({...i, marca: b.marca, ...(b.costo ? {costo: num(i.prezzo), prezzo: r2(num(i.prezzo) * (1 + num(ricarico) / 100))} : {})}));
+    const data = await (await fetch(file)).json(); const items = (data.items || []).map(i => ({...i, marca: b.marca, ...(b.costo ? {costo: num(i.prezzo), prezzo: num(i.prezzo)} : {})}));
     for (const ch of S.listino.slice()) if ((ch.items || []).length && ch.items.every(i => i.marca === b.marca)) await remove("listino", ch.id);
     const base = (b.pre || {Tecnomat: "tm"}[b.marca] || "gf") + Date.now();
     for (let i = 0, k = 0; i < items.length; i += 250, k++) await save("listino", base + "_" + String(k).padStart(3, "0"), {items: items.slice(i, i + 250)});
@@ -2816,19 +2811,21 @@ document.addEventListener("click", e => {
   showProducts([{img: z.dataset.zoom, descrizione: z.dataset.zl}]);
 }, true);
 const r2 = n => Math.round(n * 100) / 100;
+// listini a costo: si mostra il costo (nel preventivatore anche il prezzo col ricarico del preventivo)
+const prezzoLst = (it, prev) => num(it.costo) ? (prev ? `${eur(prezzoDaCosto(it.costo))} <span class="m" style="font-weight:400">(costo ${eur(it.costo)} + ${String(qtRic()).replace(".", ",")}%)</span>` : `costo ${eur(it.costo)}`) : eur(it.prezzo);
 const lsearch = q => { const terms = q.toLowerCase().split(/\s+/).filter(Boolean); if (!terms.length) return []; return rankSearch(LISTINO.filter(it => { const h = [it.codice, it.descrizione, it.categoria, it.potenza, it.marca].join(" ").toLowerCase(); return terms.every(t => h.includes(t)); }), q); };
 function vListino(){
   const q = ui.q.trim();
   const list = q ? lsearch(q) : LISTINO;
   const cats = [...new Set(LISTINO.map(i => i.categoria).filter(Boolean))];
   if (ui.modo !== "ufficio") return `<input class="search" placeholder="Cerca codice, modello, BTU…" value="${esc(ui.q)}" data-q>
-  ${list.length ? list.slice(0, 150).map(it => `<div class="card"><div class="row">${thumb(imgOrIcon(it), it.descrizione)}<span class="t" style="flex:1">${esc(it.descrizione)}</span><b class="money">${eur(it.prezzo)}</b></div><div class="m">${esc([it.codice, it.categoria, it.potenza].filter(Boolean).join(" · "))}</div></div>`).join("") : empty(LISTINO.length ? "Nessun articolo trovato." : "Il listino non è ancora stato caricato dall'ufficio.")}`;
+  ${list.length ? list.slice(0, 150).map(it => `<div class="card"><div class="row">${thumb(imgOrIcon(it), it.descrizione)}<span class="t" style="flex:1">${esc(it.descrizione)}</span><b class="money">${prezzoLst(it)}</b></div><div class="m">${esc([it.codice, it.categoria, it.potenza].filter(Boolean).join(" · "))}</div></div>`).join("") : empty(LISTINO.length ? "Nessun articolo trovato." : "Il listino non è ancora stato caricato dall'ufficio.")}`;
   return `<div class="banner info">Carica il listino General Fujitsu da file <b>Excel (.xlsx)</b> o <b>CSV</b>: scegli tu quali colonne contengono codice, descrizione e prezzo. Se hai il listino solo in PDF, mandamelo in chat e lo converto io.</div>
   ${ui.modo !== "ufficio" ? "" : BUNDLES.map(b => [b, LISTINO.filter(i => i.marca === b.marca).length]).filter(([b, n]) => !n || (b.n && n < b.n)).map(([b, n]) => `<div class="card" style="border-color:var(--pri)"><b>${esc(b.titolo)}${n ? " · aggiornamento disponibile" : ""}</b><div class="m" style="margin:4px 0 10px">${esc(b.info)}${n ? ` Ora nel listino ne hai ${n}: aggiornandolo arrivano tutti i ${b.n}.` : ""}</div><button class="btn pri" data-bundle="${b.file}">${n ? "Aggiorna" : "Carica"} ${esc(b.marca)}</button></div>`).join("")}
   <div class="row wrap" style="margin-bottom:10px">${ui.modo !== "ufficio" ? "" : `<button class="btn ${LISTINO.length ? "pri" : ""}" data-a="limport">⬆ Importa da Excel/CSV</button><button class="btn" data-a="lnew">+ Articolo</button>${LISTINO.length ? `<span class="sp"></span><button class="btn bad sm" data-a="lclear">Svuota listino</button>` : ""}`}</div>
   <div class="tiles" style="margin-bottom:10px"><div class="tile"><div class="n">${LISTINO.length}</div><div class="l">Articoli a listino</div></div><div class="tile"><div class="n">${cats.length}</div><div class="l">Categorie / serie</div></div></div>
   <input class="search" placeholder="Cerca codice, modello, BTU…" value="${esc(ui.q)}" data-q>
-  ${list.length ? list.slice(0, 150).map(it => `<div class="card tap" data-lit="${esc(it._c)}:${it._i}"><div class="row">${thumb(imgOrIcon(it), it.descrizione)}<span class="t" style="flex:1">${esc(it.descrizione)}</span><b class="money">${eur(it.prezzo)}</b></div><div class="m">${esc([it.codice, it.categoria, it.potenza, it.marca].filter(Boolean).join(" · "))}</div></div>`).join("") + (list.length > 150 ? `<div class="m" style="text-align:center">…altri ${list.length - 150}: affina la ricerca</div>` : "") : empty(LISTINO.length ? "Nessun articolo trovato." : "Listino vuoto: importalo con il pulsante sopra.")}`;
+  ${list.length ? list.slice(0, 150).map(it => `<div class="card tap" data-lit="${esc(it._c)}:${it._i}"><div class="row">${thumb(imgOrIcon(it), it.descrizione)}<span class="t" style="flex:1">${esc(it.descrizione)}</span><b class="money">${prezzoLst(it)}</b></div><div class="m">${esc([it.codice, it.categoria, it.potenza, it.marca].filter(Boolean).join(" · "))}</div></div>`).join("") + (list.length > 150 ? `<div class="m" style="text-align:center">…altri ${list.length - 150}: affina la ricerca</div>` : "") : empty(LISTINO.length ? "Nessun articolo trovato." : "Listino vuoto: importalo con il pulsante sopra.")}`;
 }
 function formListinoItem(it = {}){
   openForm({ title: it._c ? "Articolo listino" : "Nuovo articolo listino", values: {marca: "General Fujitsu", ...it},
@@ -3048,9 +3045,13 @@ const QT_EMPTY = () => ({clienteId: "", oggetto: "", righe: [], iva: "22", note:
 let QT = (() => { try { return JSON.parse(ls.get("qt", "")) || QT_EMPTY(); } catch(e) { return QT_EMPTY(); } })();
 const qtSave = () => ls.set("qt", JSON.stringify(QT));
 const rowNet = r => num(r.listino) * (1 - num(r.sconto) / 100);
+// ricarico sul materiale deciso nel preventivo: le voci prese da un listino a costo (r.daCosto) hanno prezzo = costo + ricarico
+const qtRic = () => QT.ric === undefined || QT.ric === "" ? 30 : num(QT.ric);
+const prezzoDaCosto = c => r2(num(c) * (1 + qtRic() / 100));
+const qtRicalcola = () => QT.righe.forEach(r => { if (r.daCosto && num(r.costo)) r.listino = prezzoDaCosto(r.costo); });
 function qtTotals(){
   const imp = QT.righe.reduce((s, r) => s + rowNet(r) * num(r.qta), 0);
-  const costo = QT.righe.reduce((s, r) => s + (r.tipo === "prod" ? num(r.listino) * (1 - CFG.scontoAcquisto / 100) : 0) * num(r.qta), 0);
+  const costo = QT.righe.reduce((s, r) => s + (r.tipo === "prod" ? (num(r.costo) || num(r.listino) * (1 - CFG.scontoAcquisto / 100)) : 0) * num(r.qta), 0);
   const prodNet = QT.righe.filter(r => r.tipo === "prod").reduce((s, r) => s + rowNet(r) * num(r.qta), 0);
   return {imp, iva: imp * num(QT.iva) / 100, tot: imp * (1 + num(QT.iva) / 100), costo, margine: prodNet - costo};
 }
@@ -3098,7 +3099,7 @@ function vCalc(){
   <select class="search" style="margin:0;flex:1.4" data-qcat><option value="">— Scegli categoria —</option>${cats.map(c => `<option ${ui.qCat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
   <input class="search" placeholder="🔍 Cerca in tutti i cataloghi e nel magazzino: modello, codice, BTU…" value="${esc(ui.q)}" data-q>
   ${magRes.length && !soloMag && res.length ? `<div class="m" style="margin:2px 2px 6px">Dai listini:</div>` : ""}
-  ${res.length ? res.map(it => `<div class="card row" style="padding:9px 12px">${thumb(imgOrIcon(it), it.descrizione)}<div class="sp"><div class="t" style="font-size:14px">${esc(it.descrizione)}</div><div class="m">${esc([it.marca, it.codice, it.potenza, !ui.qCat && it.categoria].filter(Boolean).join(" · "))} · <b>${eur(it.prezzo)}</b></div>${hintPrezzo(it)}</div>${ui.modo === "ufficio" ? `<button class="btn sm" data-lit="${esc(it._c)}:${it._i}" title="Modifica l'articolo nel listino" aria-label="Modifica articolo">✏️</button>` : ""}<button class="btn sm pri" data-qadd="${esc(it._c)}:${it._i}">+</button></div>`).join("") : ""}
+  ${res.length ? res.map(it => `<div class="card row" style="padding:9px 12px">${thumb(imgOrIcon(it), it.descrizione)}<div class="sp"><div class="t" style="font-size:14px">${esc(it.descrizione)}</div><div class="m">${esc([it.marca, it.codice, it.potenza, !ui.qCat && it.categoria].filter(Boolean).join(" · "))} · <b>${prezzoLst(it, true)}</b></div>${hintPrezzo(it)}</div>${ui.modo === "ufficio" ? `<button class="btn sm" data-lit="${esc(it._c)}:${it._i}" title="Modifica l'articolo nel listino" aria-label="Modifica articolo">✏️</button>` : ""}<button class="btn sm pri" data-qadd="${esc(it._c)}:${it._i}">+</button></div>`).join("") : ""}
   ${magRes.length ? `${!soloMag && res.length ? `<div class="m" style="margin:8px 2px 6px">Dal magazzino:</div>` : ""}${magRes.map(magCard).join("")}` : ""}
   ${res.length || magRes.length ? "" : q.length >= 2 ? `<div class="m" style="padding:4px">Nessun prodotto trovato. Puoi aggiungerlo con <b>+ Voce libera</b> qui sotto.</div>` : `<div class="m" style="padding:4px 2px 8px">Scrivi nella ricerca oppure scegli una categoria, poi tocca + per aggiungere.</div>`}
   <h3>Manodopera tecnico</h3>
@@ -3106,12 +3107,14 @@ function vCalc(){
   <h3>Lavori e accessori</h3>
   <div class="row wrap" style="gap:6px">${CFG.manodopera.map((m, i) => `<button class="btn sm" data-qman="${i}">+ ${esc(m.descrizione)}${num(m.prezzo) ? " · " + eur(m.prezzo) : ""}</button>`).join("")}<button class="btn sm" data-a="qfree">+ Voce libera</button></div>
   <h3>Voci del preventivo (${righe.length})</h3>
+  <div class="card row" style="gap:10px;padding:10px 12px;background:#f4f1ff;border-color:#d9d0ff"><label class="lb" style="margin:0;flex:1">📈 Ricarico sul materiale per questo preventivo<div class="m" style="font-weight:400">Vale per gli articoli dei listini a costo (Sacchi, Erredi, Würth…): prezzo al cliente = vostro costo + ricarico. Cambialo e le voci si ricalcolano.</div></label>
+    <input data-qric inputmode="decimal" value="${esc(String(qtRic()).replace(".", ","))}" style="width:64px;padding:8px;border:1px solid var(--line);border-radius:8px;text-align:right;font-weight:700"><b>%</b></div>
   ${righe.length ? righe.map((r, i) => `<div class="card" style="padding:10px 12px">
     <div class="row" style="align-items:flex-start">${r.tipo === "prod" || r.img ? qImgCell(r, i) : ""}<textarea data-qr="${i}" data-qf="descrizione" rows="${Math.min(4, Math.max(1, Math.ceil((r.descrizione || "").length / 60)))}" style="flex:1;border:1px solid transparent;border-radius:7px;font:inherit;font-weight:600;padding:3px 4px;min-width:0;resize:vertical;background:transparent" placeholder="Descrizione">${esc(r.descrizione)}</textarea><button class="x" data-qdel="${i}">✕</button></div>
-    ${r.codice ? `<div class="m">${esc(r.codice)}</div>` : ""}
+    ${r.codice || r.daCosto ? `<div class="m">${esc(r.codice || "")}${r.daCosto && num(r.costo) ? `${r.codice ? " · " : ""}costo ${eur(r.costo)} + ${String(qtRic()).replace(".", ",")}%` : ""}</div>` : ""}
     <div class="row" style="margin-top:6px;gap:6px;font-size:13px">
       <label class="m">${r.unita === "ore" ? "Ore" : r.unita === "giorni" ? "Giorni" : "Q.tà"} <input data-qr="${i}" data-qf="qta" inputmode="decimal" value="${esc(r.qta)}" style="width:46px;padding:6px;border:1px solid var(--line);border-radius:7px"></label>
-      <label class="m">${r.tipo === "prod" ? "Listino" : r.unita === "ore" ? "€/ora" : r.unita === "giorni" ? "€/giorno" : "Prezzo"} € <input data-qr="${i}" data-qf="listino" inputmode="decimal" value="${esc(r.listino)}" style="width:76px;padding:6px;border:1px solid var(--line);border-radius:7px"></label>
+      <label class="m">${r.tipo === "prod" ? (r.daCosto ? "Prezzo" : "Listino") : r.unita === "ore" ? "€/ora" : r.unita === "giorni" ? "€/giorno" : "Prezzo"} € <input data-qr="${i}" data-qf="listino" inputmode="decimal" value="${esc(r.listino)}" style="width:76px;padding:6px;border:1px solid var(--line);border-radius:7px"></label>
       <label class="m">Sc.% <input data-qr="${i}" data-qf="sconto" inputmode="decimal" value="${esc(r.sconto)}" style="width:42px;padding:6px;border:1px solid var(--line);border-radius:7px"></label>
       <span class="sp"></span><b class="money" data-qrt="${i}">${eur(rowNet(r) * num(r.qta))}</b>
     </div></div>`).join("") : `<div class="empty">Cerca un prodotto qui sopra o aggiungi una voce di manodopera.</div>`}
@@ -3174,7 +3177,7 @@ async function qtCreate(){
 }
 document.addEventListener("input", e => {
   const t = e.target;
-  if (t.dataset.qf) { const r = QT.righe[+t.dataset.qr]; if (!r) return; r[t.dataset.qf] = t.dataset.qf === "descrizione" ? t.value : t.value.replace(",", "."); qtSave(); const rt = document.querySelector(`[data-qrt="${t.dataset.qr}"]`); if (rt) rt.textContent = eur(rowNet(r) * num(r.qta)); const tt = $("#qtot"); if (tt) tt.innerHTML = qtTotHtml(); }
+  if (t.dataset.qf) { const r = QT.righe[+t.dataset.qr]; if (!r) return; r[t.dataset.qf] = t.dataset.qf === "descrizione" ? t.value : t.value.replace(",", "."); if (t.dataset.qf === "listino") delete r.daCosto; qtSave(); const rt = document.querySelector(`[data-qrt="${t.dataset.qr}"]`); if (rt) rt.textContent = eur(rowNet(r) * num(r.qta)); const tt = $("#qtot"); if (tt) tt.innerHTML = qtTotHtml(); }
   else if (t.hasAttribute && t.hasAttribute("data-qobj")) { QT.oggetto = t.value; qtSave(); }
   else if (t.dataset && t.dataset.qnuovo) { QT.nuovo = {...(QT.nuovo || {}), [t.dataset.qnuovo]: t.value}; qtSave(); if (t.dataset.qnuovo === "tipo") render(); }
   else if (t.hasAttribute && t.hasAttribute("data-qnote")) { QT.note = t.value; qtSave(); }
@@ -3187,13 +3190,15 @@ document.addEventListener("change", async e => {
   if (t.hasAttribute && t.hasAttribute("data-qbrand")) { ui.qBrand = t.value; ui.qCat = ""; render(); }
   if (t.hasAttribute && t.hasAttribute("data-qcat")) { ui.qCat = t.value; render(); }
   if (t.hasAttribute && t.hasAttribute("data-qiva")) { QT.iva = t.value; qtSave(); const tt = $("#qtot"); if (tt) tt.innerHTML = qtTotHtml(); }
+  if (t.hasAttribute && t.hasAttribute("data-qric")) { const v = String(t.value || "").replace(",", ".").trim(); QT.ric = v === "" ? 0 : num(v); qtRicalcola(); qtSave(); render();
+    const n = QT.righe.filter(r => r.daCosto).length; if (n) toast(`Ricarico ${String(QT.ric).replace(".", ",")}%: ricalcolate ${n} voc${n === 1 ? "e" : "i"}`, 2200); }
 });
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-qadd],[data-qman],[data-qdel],[data-lit],[data-qmag]"); if (!b || b.closest(".ov")) return;
   const d = b.dataset;
   if (d.qmag) { const m = byId("magazzino", d.qmag); if (!m) return; const ex = QT.righe.find(r => r.magId === m.id); if (ex) ex.qta = num(ex.qta) + 1; else QT.righe.push({tipo: "prod", magId: m.id, codice: m.codice || "", descrizione: m.descrizione || "", img: m.fotoUrl || "", qta: 1, listino: num(m.prezzoVendita) || num(m.prezzoListino) || "", sconto: 0, costo: num(m.prezzoAcquisto) || ""}); qtSave(); toast("Aggiunto: " + (m.descrizione || "articolo")); render(); return; }
   if (d.lit) { const [c, i] = d.lit.split(":"); const it = LISTINO.find(x => x._c === c && x._i === +i); if (it) formListinoItem(it); return; }
-  if (d.qadd) { const [c, i] = d.qadd.split(":"); const it = LISTINO.find(x => x._c === c && x._i === +i); if (!it) return; const ex = QT.righe.find(r => r.tipo === "prod" && r.codice && r.codice === it.codice && r.descrizione === it.descrizione); if (ex) ex.qta = num(ex.qta) + 1; else QT.righe.push({tipo: "prod", codice: it.codice, descrizione: it.descrizione, potenza: it.potenza || "", img: imgOf(it), qta: 1, listino: it.prezzo, sconto: CFG.scontoCliente || 0, costo: num(it.costo) || num(S.magazzino.find(m => it.codice && normC(m.codice) === normC(it.codice))?.prezzoAcquisto) || "", marca: it.marca || ""}); qtSave(); toast("Aggiunto: " + it.descrizione, 1500); }
+  if (d.qadd) { const [c, i] = d.qadd.split(":"); const it = LISTINO.find(x => x._c === c && x._i === +i); if (!it) return; const ex = QT.righe.find(r => r.tipo === "prod" && r.codice && r.codice === it.codice && r.descrizione === it.descrizione); if (ex) ex.qta = num(ex.qta) + 1; else QT.righe.push({tipo: "prod", codice: it.codice, descrizione: it.descrizione, potenza: it.potenza || "", img: imgOf(it), qta: 1, ...(num(it.costo) ? {listino: prezzoDaCosto(it.costo), sconto: 0, daCosto: true} : {listino: it.prezzo, sconto: CFG.scontoCliente || 0}), costo: num(it.costo) || num(S.magazzino.find(m => it.codice && normC(m.codice) === normC(it.codice))?.prezzoAcquisto) || "", marca: it.marca || ""}); qtSave(); toast("Aggiunto: " + it.descrizione, 1500); }
   if (d.qman !== undefined) { const m = CFG.manodopera[+d.qman]; QT.righe.push({tipo: "man", codice: "", descrizione: m.descrizione, qta: 1, listino: num(m.prezzo) || "", sconto: 0}); qtSave(); }
   if (d.qdel !== undefined) { QT.righe.splice(+d.qdel, 1); qtSave(); }
   render();
@@ -3423,7 +3428,7 @@ function formImportMag(){
       {k:"tm", label:"Tecnomat accessori: 53 articoli", type:"checkbox", rerender:true},
       {k:"tmRic", label:"Prezzo cliente Tecnomat = prezzo Tecnomat più ricarico %", type:"number", show: v => v.tm, req:true},
       ...BUNDLES.filter(b => b.costo).flatMap(b => [{k: b.pre, label: `${b.titolo}: prezzi netti d'acquisto`, type:"checkbox", rerender:true},
-        {k: b.pre + "Ric", label: `Prezzo cliente ${b.marca} = tuo costo più ricarico %`, type:"number", show: v => v[b.pre], req:true}]),
+        {k: b.pre + "Ric", label: `Prezzo di vendita a magazzino ${b.marca} = costo più ricarico % (facoltativo: nei preventivi il ricarico lo decidi ogni volta)`, type:"number", show: v => v[b.pre]}]),
       {k:"ex", type:"info", html: v => { const a = []; if (v.gf) a.push(`Es. listino General 1.000 € → cliente <b>${eur(1000 * (1 - num(v.gfSconto) / 100))}</b>, tuo costo ${eur(1000 * (1 - num(v.gfAcq) / 100))}`); if (v.tm) a.push(`Es. Tecnomat 10 € → cliente <b>${eur(10 * (1 + num(v.tmRic) / 100))}</b>`); BUNDLES.filter(b => b.costo && v[b.pre]).forEach(b => a.push(`Es. ${b.marca} costo 10 € → cliente <b>${eur(10 * (1 + num(v[b.pre + "Ric"]) / 100))}</b>`)); return a.join("<br>") || "Scegli almeno un catalogo"; }}
     ],
     onSave: async v => {

@@ -1,0 +1,34 @@
+// Prova: listino a costo caricato senza ricarico; il ricarico si decide nel preventivatore e ricalcola le voci
+const {chromium} = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
+(async () => {
+  const srv = http.createServer((q, r) => { const f = path.join(process.cwd(), decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, {'content-type': f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/json'}); r.end(d); }); }).listen(8775);
+  const b = await chromium.launch(); const errs = [];
+  const p = await (await b.newContext({viewport: {width: 430, height: 900}, serviceWorkers: 'block'})).newPage();
+  p.on('pageerror', e => errs.push(e.message));
+  await p.route(/^https:\/\//, r => r.fulfill({body: '', contentType: 'text/javascript'}));
+  await p.addInitScript({path: 'test/fbmock.js'});
+  await p.addInitScript(() => { window.__nextUser = {uid:'u1', email:'carone.t46@gmail.com', emailVerified:true, displayName:'Tommaso Carone'}; });
+  await p.route('**/firebase-config.js', r => r.fulfill({body: 'window.FIREBASE_CONFIG={apiKey:"x",projectId:"p"};', contentType:'text/javascript'}));
+  await p.goto('http://localhost:8775/index.html'); await p.waitForTimeout(500);
+  await p.click('#gGoogle'); await p.waitForTimeout(800);
+  await p.click('[data-mode="ufficio"] >> nth=0').catch(() => {}); await p.waitForTimeout(600);
+  await p.click('[data-tab="documenti"]'); await p.waitForTimeout(300); await p.click('[data-doc="listino"]'); await p.waitForTimeout(400);
+  await p.click('[data-bundle="listino-sacchi-2026.json"]'); await p.waitForTimeout(2000);
+  console.log('ha chiesto il ricarico?', await p.locator('.ov input[type=number]').count() > 0);
+  const L = await p.evaluate(() => Object.values(window.__store.listino || {}).flatMap(c => c.items));
+  const dev = L.find(i => i.codice === 'TCJW4003'); console.log('listino:', L.length, '· deviatore', JSON.stringify({prezzo: dev.prezzo, costo: dev.costo}));
+  await p.fill('[data-q]', 'deviatore matix'); await p.waitForTimeout(500);
+  console.log('nel listino si vede:', (await p.locator('.card .money').first().innerText()));
+  await p.click('[data-doc="calc"]'); await p.waitForTimeout(400);
+  await p.fill('[data-q]', 'deviatore matix'); await p.waitForTimeout(600);
+  await p.click('[data-qadd] >> nth=0'); await p.waitForTimeout(300);
+  await p.fill('[data-q]', 'EN-BOX'); await p.waitForTimeout(600); await p.click('[data-qadd] >> nth=0'); await p.waitForTimeout(300);
+  const righe = () => p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('qt')))).righe.map(r => r.descrizione.slice(0, 22) + ' ' + r.listino));
+  console.log('ricarico 30 (predefinito):', await righe());
+  await p.fill('[data-qric]', '45'); await p.press('[data-qric]', 'Tab'); await p.waitForTimeout(500);
+  console.log('ricarico 45:', await righe());
+  await p.fill('[data-qric]', '20'); await p.press('[data-qric]', 'Tab'); await p.waitForTimeout(500);
+  console.log('ricarico 20:', await righe());
+  await p.evaluate(() => document.querySelector('[data-qric]').scrollIntoView()); await p.screenshot({path: '/tmp/ric-prev.png'});
+  console.log('errori', errs); await b.close(); srv.close();
+})();
