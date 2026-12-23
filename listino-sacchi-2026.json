@@ -340,8 +340,8 @@
 "categoria": "Protezioni e apparecchi modulari",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 141.43,
-"fonte": "Prev. Sacchi 2008604053 del 02/11/2026"
+"prezzo": 130.43,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCGN8813AC32",
@@ -349,8 +349,8 @@
 "categoria": "Protezioni e apparecchi modulari",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 142.33,
-"fonte": "Prev. Sacchi 2008626252 del 09/11/2026"
+"prezzo": 142.2,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCF80CMG",
@@ -394,8 +394,8 @@
 "categoria": "Quadri, centralini e cassette",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 26.44,
-"fonte": "Prev. Sacchi 2008137228 del 06/05/2026"
+"prezzo": 26.94,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "GWGW42201",
@@ -412,8 +412,8 @@
 "categoria": "Quadri, centralini e cassette",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 178.51,
-"fonte": "Prev. Sacchi 2007691135 del 19/11/2025"
+"prezzo": 186.77,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCKG01",
@@ -529,8 +529,8 @@
 "categoria": "Serie civili (prese e interruttori)",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 2.5,
-"fonte": "Prev. Sacchi 2008579964 del 23/10/2026"
+"prezzo": 2.5263,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCJW4002",
@@ -547,8 +547,8 @@
 "categoria": "Serie civili (prese e interruttori)",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 4.52,
-"fonte": "Prev. Sacchi 2008604053 del 02/11/2026"
+"prezzo": 4.3218,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCJW4140A16",
@@ -556,8 +556,8 @@
 "categoria": "Serie civili (prese e interruttori)",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 8.21,
-"fonte": "Prev. Sacchi 2008579964 del 23/10/2026"
+"prezzo": 8.3047,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCJW4202D",
@@ -565,8 +565,8 @@
 "categoria": "Serie civili (prese e interruttori)",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 11.82,
-"fonte": "Prev. Sacchi 2008604053 del 02/11/2026"
+"prezzo": 11.3,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCJW4202P14",
@@ -610,8 +610,8 @@
 "categoria": "Serie civili (prese e interruttori)",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 1.1,
-"fonte": "Prev. Sacchi 2008579964 del 23/10/2026"
+"prezzo": 1.117,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "TCJ4704",
@@ -637,8 +637,8 @@
 "categoria": "Serie civili (prese e interruttori)",
 "potenza": "",
 "marca": "Sacchi",
-"prezzo": 0.77,
-"fonte": "Prev. Sacchi 2008579964 del 23/10/2026"
+"prezzo": 0.7837,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "VI14903",
@@ -845,7 +845,7 @@
 "potenza": "",
 "marca": "Sacchi",
 "prezzo": 49.88,
-"fonte": "Prev. Sacchi 2008579964 del 23/10/2026"
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 },
 {
 "codice": "EV7558/E",
@@ -856,6 +856,303 @@
 "prezzo": 326.0,
 "fonte": "Prev. Sacchi 2008355602 del 23/07/2026",
 "img": "img/fornitori/elvox-7558.jpg"
+},
+{
+"codice": "CGFG16R3G10B15",
+"descrizione": "Cavo FG16(O)R16 0,6/1 kV 3G10 (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 5.3157,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "GWDX15032R",
+"descrizione": "Gewiss FK 15/32 tubo pieghevole medio nero Ø32 (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.9524,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCFN82C32",
+"descrizione": "Bticino BTDIN60 - Magnetotermico 2P curva C 32A 6kA",
+"categoria": "Protezioni e apparecchi modulari",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 52.72,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "GWGW40104",
+"descrizione": "Gewiss quadro da parete 24 moduli (12x2) IP65",
+"categoria": "Quadri, centralini e cassette",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 77.63,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "W3200023",
+"descrizione": "Scaricatore di sovratensione SPD tipo 2 L 2/20 230V 1+1 In 20kA TT",
+"categoria": "Protezioni e apparecchi modulari",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 54.6,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCF72N32",
+"descrizione": "Bticino BTDIN - Sezionatore 2P 32A",
+"categoria": "Protezioni e apparecchi modulari",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 19.27,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCJW4003",
+"descrizione": "Bticino Matix Go - Deviatore 1P 10AX 1M bianco",
+"categoria": "Serie civili (prese e interruttori)",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 3.316,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCJW4279C5E",
+"descrizione": "Bticino Matix Go - Presa RJ45 UTP Cat.5e bianco",
+"categoria": "Serie civili (prese e interruttori)",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 8.4825,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCJW4258RJ11",
+"descrizione": "Bticino Matix Go - Presa telefonica RJ11 bianco",
+"categoria": "Serie civili (prese e interruttori)",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 13.18,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCJ4380",
+"descrizione": "Bticino Matix Go - Torcia estraibile (luce di emergenza)",
+"categoria": "Serie civili (prese e interruttori)",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 65.11,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "TCJA4803TS",
+"descrizione": "Bticino Matix Go - Placca 3 posti sand",
+"categoria": "Serie civili (prese e interruttori)",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 3.3335,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "VIV71303",
+"descrizione": "Vimar scatola da incasso rettangolare 3 moduli azzurra",
+"categoria": "Quadri, centralini e cassette",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.2594,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "GWGW48003",
+"descrizione": "Gewiss cassetta di derivazione da incasso 118x96x70",
+"categoria": "Quadri, centralini e cassette",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 1.554,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "GWGW48004",
+"descrizione": "Gewiss cassetta di derivazione da incasso 152x98x70",
+"categoria": "Quadri, centralini e cassette",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 1.816,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "GWGW48007",
+"descrizione": "Gewiss cassetta di derivazione da incasso grande 294x152x75",
+"categoria": "Quadri, centralini e cassette",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 3.98,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "GWDX15025R",
+"descrizione": "Gewiss FK 15/25 tubo pieghevole medio nero Ø25 (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.5359,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X1,5NEM1",
+"descrizione": "Cordina FS17 450/750V 1,5 mmq nera (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.2425,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X1,5BLM1",
+"descrizione": "Cordina FS17 450/750V 1,5 mmq blu (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.2425,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X1,5MAM1",
+"descrizione": "Cordina FS17 450/750V 1,5 mmq marrone (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.2425,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X1,5GRM1",
+"descrizione": "Cordina FS17 450/750V 1,5 mmq grigia (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.2425,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171G1,5GVM1",
+"descrizione": "Cordina FS17 450/750V 1,5 mmq giallo/verde (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.2425,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X2,5NEM1",
+"descrizione": "Cordina FS17 450/750V 2,5 mmq nera (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.3962,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X2,5BLM1",
+"descrizione": "Cordina FS17 450/750V 2,5 mmq blu (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.3962,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X2,5MAM1",
+"descrizione": "Cordina FS17 450/750V 2,5 mmq marrone (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.3962,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X2,5GRM1",
+"descrizione": "Cordina FS17 450/750V 2,5 mmq grigia (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.4171,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171G2,5GVM1",
+"descrizione": "Cordina FS17 450/750V 2,5 mmq giallo/verde (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.4171,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X4NEM1",
+"descrizione": "Cordina FS17 450/750V 4 mmq nera (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.6873,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171G4GVM1",
+"descrizione": "Cordina FS17 450/750V 4 mmq giallo/verde (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 0.6873,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X6NEM1",
+"descrizione": "Cordina FS17 450/750V 6 mmq nera (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 1.0119,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171G6GVM1",
+"descrizione": "Cordina FS17 450/750V 6 mmq giallo/verde (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 1.0119,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CVFS171X6BLM1",
+"descrizione": "Cordina FS17 450/750V 6 mmq blu (al metro)",
+"categoria": "Cavi e tubi",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 1.0119,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "PA606104",
+"descrizione": "EN-BOX quadro ASC con morsettiera 63A 6 prese interbloccate con fusibili IP65",
+"categoria": "Quadri, centralini e cassette",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 990.0,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "CM001UY0021",
+"descrizione": "Kit Mondrian per tapparelle 40Nm (comando motore)",
+"categoria": "Materiale elettrico",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 39.52,
+"fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
 }
 ]
 }
