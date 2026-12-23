@@ -55,12 +55,33 @@ async function esegui({db, bucket, log = console.log}){
   }
   if (dati.preventivi) { const {unisciPreventivi} = require("./unisci-preventivi.js"); await unisciPreventivi({db, preventivi: dati.preventivi, media: nuovi, log}); }
   if (dati.nuoviPreventivi) { const {nuoviPreventivi} = require("./nuovo-preventivo.js"); await nuoviPreventivi({db, voci: dati.nuoviPreventivi, media: nuovi, log}); }
+  if (dati.manuali) await caricaManuali({db, bucket, manuali: dati.manuali, log});
   if (dati.registro) { const {unisciRegistro} = require("./unisci-registro.js"); await unisciRegistro({db, registro: dati.registro, log}); }
   await k.delete();
   log(`Importati ${n} elementi e ${Object.keys(nuovi).length} file. Chiave privata distrutta.`);
   return {fase: "importato", n};
 }
-module.exports = {esegui};
+// Manuali tecnici: i PDF arrivano cifrati a parte in importa/manuali/<file>.enc (12 byte iv + 16 byte tag + dati, AES-256-GCM con la chiave
+// manuali.aes del pacchetto), così non stanno nel pacchetto JSON. Vanno in media/ e in manuali/{id fisso} (rifare l'importazione non crea doppioni).
+async function caricaManuali({db, bucket, manuali, log, cartella = path.join(__dirname, "..", "importa", "manuali")}){
+  const aes = Buffer.from(manuali.aes, "base64"); let n = 0;
+  for (const v of manuali.voci || []) {
+    const f = path.join(cartella, v.file); if (!fs.existsSync(f)) { log("Manca un file cifrato, saltato."); continue; }
+    const raw = fs.readFileSync(f), dec = crypto.createDecipheriv("aes-256-gcm", aes, raw.subarray(0, 12)); dec.setAuthTag(raw.subarray(12, 28));
+    const pdf = Buffer.concat([dec.update(raw.subarray(28)), dec.final()]);
+    const docId = "man-" + String(v.id).replace(/[^a-z0-9-]/gi, "").slice(0, 60), ref = db.collection("manuali").doc(docId), prima = await ref.get();
+    if (prima.exists && prima.data().url) { log("Già presente, saltato: " + docId); continue; }
+    const id = Date.now().toString(36) + crypto.randomBytes(4).toString("hex").slice(0, 6) + ".pdf", token = crypto.randomUUID();
+    await bucket.file("media/" + id).save(pdf, {resumable: false, contentType: "application/pdf", metadata: {metadata: {firebaseStorageDownloadTokens: token}}});
+    const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent("media/" + id)}?alt=media&token=${token}`;
+    await ref.set({titolo: v.titolo, categoria: v.categoria, marca: v.marca || "", modello: v.modello || "", note: v.note || "", url, fileId: id, ext: "pdf",
+      dimensione: pdf.length, nomeFile: v.nomeFile || "", da: "Claude (importazione)", il: new Date().toISOString()});
+    n++;
+  }
+  log(`Manuali caricati: ${n} su ${(manuali.voci || []).length}.`);
+  return n;
+}
+module.exports = {esegui, caricaManuali};
 
 if (require.main === module) {
   const chiave = process.env.FIREBASE_SERVICE_ACCOUNT;

@@ -127,6 +127,9 @@ in italiano semplice, senza gergo tecnico.
 - 📚 Manuali tecnici (tab Gestione `manuali` → `vManuali(false)`; tecnici dal ☰ Menu voce `manuali` → `vManuali(true)`, solo lettura): `manuali/{id}` =
   {titolo, categoria (`CAT_MAN`), marca, modello, note, url, fileId, dimensione, nomeFile}; PDF in Storage `media/`. ⬆ `caricaManuali()` (più file insieme; nome
   "Categoria - Marca - Titolo.pdf" compila da solo, altrimenti `catDaNome()`), ✏️ `formManuale()`. Regole: legge `active()`, scrive `office()`. Prova `test/prova-manuali.js`.
+  Caricati anche da Claude: pacchetto cifrato con `manuali: {aes, voci: [{id, file, titolo, categoria, marca, nomeFile}]}` + PDF cifrati in `importa/manuali/*.enc`
+  (iv 12 + tag 16 + dati, AES-GCM), su un ramo provvisorio avviato con `gh workflow run importa.yml --ref <ramo>` (poi cancellare il ramo);
+  `caricaManuali()` in importa-sicuro.js, id fisso `man-…`, niente doppioni. Prova `test/prova-importa-manuali.js`.
 - Giorno di oggi contornato di verde (#16a34a): `.cal .d.today`, `.list-date.oggi`, `.sg.oggi` (CSS in fondo allo <style>).
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del
