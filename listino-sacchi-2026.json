@@ -1153,6 +1153,24 @@
 "marca": "Sacchi",
 "prezzo": 39.52,
 "fonte": "Prev. Sacchi 2008744731 del 23/12/2026"
+},
+{
+"codice": "JNJKM500N54HL4MBD",
+"descrizione": "Pannello fotovoltaico Jinko Solar Tiger Neo 500 W 54HC full black bifacciale",
+"categoria": "Fotovoltaico e accumulo",
+"potenza": "500 W",
+"marca": "Sacchi",
+"prezzo": 61.0,
+"fonte": "Prev. Sacchi 2007691135 del 19/11/2025"
+},
+{
+"codice": "CONTR.SMALT.FOT.",
+"descrizione": "Contributo di smaltimento fotovoltaico (per pannello)",
+"categoria": "Fotovoltaico e accumulo",
+"potenza": "",
+"marca": "Sacchi",
+"prezzo": 2.0,
+"fonte": "Prev. Sacchi 2007691135 del 19/11/2025"
 }
 ]
 }

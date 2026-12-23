@@ -20,7 +20,7 @@ in italiano semplice, senza gergo tecnico.
   `listino-tecnosystemi-2026-09.json` = offerta BM n. 2909 con prezzi NETTI d'acquisto (BUNDLES `costo: true`: al caricamento
   si chiede il ricarico; nel listino `prezzo` = costo + ricarico, `costo` = netto). Prefisso documenti "ts".
   Stessa logica (`costo: true`, prefisso `pre`) per `listino-erredi-2026.json` ("er", da preventivi/fatture Erredi 2026, prezzo = netto
-  dopo sconti, con `listinoFornitore`/`scontoFornitore`/`fonte`) `listino-idrocentro-2026.json` ("ic") , `listino-doppler-2026.json` ("dp", listino General meno 52,75%) e `listino-sacchi-2026.json` ("sa", offerte Sacchi Orbassano, 128 articoli fino all'offerta 2008744731 del 23/12/2026). `listino-wurth-2026.json` ("wu"): 56 articoli dall'offerta Würth del 25/11/2026
+  dopo sconti, con `listinoFornitore`/`scontoFornitore`/`fonte`) `listino-idrocentro-2026.json` ("ic") , `listino-doppler-2026.json` ("dp", listino General meno 52,75%) e `listino-sacchi-2026.json` ("sa", offerte Sacchi Orbassano, 130 articoli fino all'offerta 2008744731 del 23/12/2026). `listino-wurth-2026.json` ("wu"): 56 articoli dall'offerta Würth del 25/11/2026
   (prezzo netto) + elettroutensili/utensili dai cataloghi Power Tools 2026/2025 e Passione Utensili 2026 (prezzo = listino − 30,8%, sconto stimato
   dall'unico articolo in comune con l'offerta; `listinoFornitore`/`scontoFornitore`), foto in `img/fornitori/wurth/`. L'importazione in magazzino
   crea da sola una spunta + ricarico per ogni listino `costo: true` di BUNDLES.
