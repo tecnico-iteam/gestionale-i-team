@@ -186,6 +186,9 @@ in italiano semplice, senza gergo tecnico.
   `data-tnew="nota"`, `window.__ncDa(id)`. Il tolto NON si salva sulla fattura: si ricava con `ncDi`/`stornatoDi`; usare sempre `isNC`, `isStorn` (anche vecchio `stornata`),
   `daIncassare`, `residuo`, `impNetto`, `rateNette` (scala dalle ultime rate aperte), `creditoCli` (già pagata = cliente a credito) e `pagaFat(x)` per segnare saldata.
   Prova `test/prova-note-credito.js`.
+- 🛠️ Manutenzioni (tab Gestione `manut`, `vManut()`, pulsante anche nel Calendario, ufficio): il titolare vuole SOLO cliente, data e ore. NESSUNA collezione nuova: sono gli `interventi` di
+  tipo Manutenzione, quindi già in calendario. `formManut()` (cliente anche nuovo) salva `orePreviste`, tecnico vuoto e `promemoria: false`; celle `data-mancell` id|campo (data, orePreviste).
+  `orePreviste` si vede in `intCard`, `detIntervento` e nel modulo `formIntervento`. Prova `test/prova-manutenzioni.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)
