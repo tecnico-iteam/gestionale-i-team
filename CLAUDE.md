@@ -191,6 +191,7 @@ in italiano semplice, senza gergo tecnico.
   `orePreviste` si vede in `intCard`, `detIntervento` e nel modulo `formIntervento`. Colonna Note = `descrizione`. Prova `test/prova-manutenzioni.js`.
   Caricate anche da Claude: pacchetto cifrato con `manutenzioni: [{id, nome, piva, data, ore, descrizione}]` → `scripts/carica-manutenzioni.js` (`prova: true` = solo controllo;
   id fisso, niente doppioni, non crea clienti). Prova `test/prova-carica-manutenzioni.js`.
+  `calendario: [{id, data, ora, tecnico, nota}]` → `calendarizza()` nello stesso file: sposta/assegna quelle non toccate a mano e segna `avvisi/{id}` (niente raffica di notifiche).
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)

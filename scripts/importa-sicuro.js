@@ -32,6 +32,9 @@ async function esegui({db, bucket, log = console.log}){
   if (dati.prova && dati.manutenzioni) {
     const {caricaManutenzioni} = require("./carica-manutenzioni.js"); await caricaManutenzioni({db, voci: dati.manutenzioni, prova: true, log});
     log("Solo prova: niente scritto, chiave conservata."); return {fase: "prova"}; }
+  if (dati.prova && dati.calendario) {
+    const {calendarizza} = require("./carica-manutenzioni.js"); await calendarizza({db, voci: dati.calendario, prova: true, log});
+    log("Solo prova: niente scritto, chiave conservata."); return {fase: "prova"}; }
   // file allegati → media/ con link di download come quelli dell'app
   const nuovi = {};
   for (const [vecchio, dataUrl] of Object.entries(dati.media || {})) {
@@ -59,6 +62,7 @@ async function esegui({db, bucket, log = console.log}){
   if (dati.preventivi) { const {unisciPreventivi} = require("./unisci-preventivi.js"); await unisciPreventivi({db, preventivi: dati.preventivi, media: nuovi, log}); }
   if (dati.nuoviPreventivi) { const {nuoviPreventivi} = require("./nuovo-preventivo.js"); await nuoviPreventivi({db, voci: dati.nuoviPreventivi, media: nuovi, log}); }
   if (dati.manutenzioni) { const {caricaManutenzioni} = require("./carica-manutenzioni.js"); await caricaManutenzioni({db, voci: dati.manutenzioni, log}); }
+  if (dati.calendario) { const {calendarizza} = require("./carica-manutenzioni.js"); await calendarizza({db, voci: dati.calendario, log}); }
   if (dati.manuali) await caricaManuali({db, bucket, manuali: dati.manuali, log});
   if (dati.registro) { const {unisciRegistro} = require("./unisci-registro.js"); await unisciRegistro({db, registro: dati.registro, log}); }
   await k.delete();
