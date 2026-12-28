@@ -178,6 +178,11 @@ in italiano semplice, senza gergo tecnico.
   Stessa cosa sugli INCASSI (fatture di vendita senza rate): `fatture.pagamenti` + `incassato` = somma (usato da `residuo(f)`), `pagFat(f)` (se c'era solo
   `incassato` lo mostra come "Già incassato"), `incFat(f)`; `formAcconto(d, "fatture")` dal pulsante 💶 Acconto (`data-scadacc` col|id), righe `pagamenti` nel
   modulo `formFattura`, ✓ Arrivato aggiunge il "Saldo", colonna Acconti incassati nella Tabella vendite. Prova `test/prova-acconto-vendite.js`.
+- ↩ Note di credito sulle vendite: documento in `fatture` con `tipo: "Nota di credito"`, imponibile NEGATIVO (forzato anche all'apertura dei dati), `pagata: true`,
+  `ncFatturaId` = fattura compensata. `formNota(n)` (importi scritti in positivo; `formFattura` ci rimanda da sola) dai pulsanti `data-ncda` sulla scheda, `data-contab="newnc"`,
+  `data-tnew="nota"`, `window.__ncDa(id)`. Il tolto NON si salva sulla fattura: si ricava con `ncDi`/`stornatoDi`; usare sempre `isNC`, `isStorn` (anche vecchio `stornata`),
+  `daIncassare`, `residuo`, `impNetto`, `rateNette` (scala dalle ultime rate aperte), `creditoCli` (già pagata = cliente a credito) e `pagaFat(x)` per segnare saldata.
+  Prova `test/prova-note-credito.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)

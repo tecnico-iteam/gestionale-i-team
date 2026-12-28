@@ -404,6 +404,28 @@ const tecnici = () => { const l = TEC(); if (l.length) return l.map(t => t.nome)
 const tecByCode = c => TEC().find(t => (t.codice || "").toUpperCase() === String(c || "").trim().toUpperCase());
 const prevTot = p => { const imp = (p.righe || []).reduce((s, r) => s + num(r.qta) * num(r.prezzo), 0) * (1 - num(p.sconto)/100); return {imp, iva: imp * num(p.iva ?? 22)/100, tot: imp * (1 + num(p.iva ?? 22)/100)}; };
 const fatTot = f => num(f.imponibile) * (1 + num(f.iva ?? 22)/100);
+// ↩ Note di credito sulle vendite: documento in fatture con tipo "Nota di credito", importi negativi e ncFatturaId = fattura con cui si compensa.
+// Quanto è stato tolto a una fattura si ricava SEMPRE dalle note collegate (niente copie da tenere allineate: se si elimina la nota la fattura torna com'era).
+const r2c = n => Math.round(n * 100) / 100;
+const isNC = f => !!f && f.tipo === "Nota di credito";
+const ncDi = f => f && f.id ? (S.fatture || []).filter(x => x.ncFatturaId === f.id && isNC(x)) : [];
+const stornatoDi = f => r2c(ncDi(f).reduce((s, x) => s + Math.abs(fatTot(x)), 0));
+const isStorn = f => !!f && !isNC(f) && (!!f.stornata || (stornatoDi(f) > 0 && stornatoDi(f) >= fatTot(f) - 0.011));
+const ricevutoDi = f => f.pagata && !num(f.incassato) ? Math.max(0, fatTot(f)) : num(f.incassato);
+// soldi che il cliente ha versato in più dopo una nota di credito (da rimborsare o scalare da un'altra fattura)
+const creditoCli = f => { const st = stornatoDi(f); return st ? Math.max(0, r2c(ricevutoDi(f) + st - fatTot(f))) : 0; };
+// imponibile della fattura al netto delle note collegate
+const impNetto = f => isStorn(f) ? 0 : num(f.imponibile) - ncDi(f).reduce((s, x) => s + Math.abs(num(x.imponibile)), 0);
+// rate al netto delle note di credito: si scala dalle ultime rate ancora aperte
+const rateNette = f => { let st = stornatoDi(f); const l = f.rate.map(x => ({...x, netto: x.pagata ? num(x.incassato ?? x.importo) : num(x.importo)}));
+  for (let i = l.length - 1; i >= 0 && st > 0.005; i--) if (!l[i].pagata) { const t = Math.min(l[i].netto, st); l[i].netto = r2c(l[i].netto - t); st = r2c(st - t); } return l; };
+// campi da salvare quando una fattura di vendita viene saldata: con acconti o note di credito si segna solo quello che è arrivato davvero
+const pagaFat = x => { const st = stornatoDi(x), p = {pagata: true, dataPagamento: x.dataPagamento || today()};
+  if (rateDi(x)) { if (st) { const l = rateNette(x); p.rate = x.rate.map((q, i) => q.pagata ? q : {...q, pagata: true, pagataIl: today(), incassato: l[i].netto}); p.incassato = r2c(l.reduce((a, q) => a + q.netto, 0)); } return p; }
+  const res = r2c(residuo(x));
+  if (num(x.incassato) || st) { if (res > 0.005) p.pagamenti = [...pagFat(x), {data: today(), importo: res, metodo: x.metodo || "", nota: "Saldo"}]; p.incassato = r2c(num(x.incassato) + res); }
+  return p; };
+const statoFat = f => { const sc = f.scadenza && f.scadenza < today(); return isNC(f) ? ["Nota di credito", ""] : isStorn(f) ? ["Stornata", ""] : f.pagata ? ["Pagata", "ok"] : stornatoDi(f) && residuo(f) <= 0.005 ? ["Saldata", "ok"] : sc ? ["Scaduta", "bad"] : ["Da incassare", "warn"]; };
 const tco2 = i => GAS[i.gas] ? num(i.caricaKg) * GAS[i.gas] / 1000 : null;
 
 function toast(msg, ms = 2600){
@@ -529,6 +551,7 @@ async function initDb(){
     (c === "clienti" && !vedeTuttiClienti() ? db.collection(c).where("recente", "==", true) : db.collection(c)).onSnapshot(snap => {
       if (RISERVATI[c]) { PUB[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); unisci(c); } else
       S[c] = snap.docs.map(d => ({id: d.id, ...d.data()}));
+      if (c === "fatture") S[c].forEach(f => { if (isNC(f) && num(f.imponibile) > 0) f.imponibile = -num(f.imponibile); }); // note di credito sempre in negativo
       if (c === "listino") LISTINO = S.listino.flatMap(ch => (ch.items || []).map((it, i) => ({...it, _c: ch.id, _i: i})));
       if (!snap.metadata.fromCache) loaded.add(c);
       if (loaded.size >= MIE.length) { clearTimeout(timer); ui.stale = false; }
@@ -922,26 +945,87 @@ function formPreventivo(p = {}){
     onDelete: p.id && puoEliminare() ? async () => { await remove("preventivi", p.id); closeModal(); render(); } : null
   });
 }
+// numero proposto per la nota: segue l'ultimo documento dell'anno, con lo stesso formato (71/26 o 71/2026)
+function numeroNota(){
+  const y = today().slice(0, 4), l = (S.fatture || []).filter(x => (x.data || "").startsWith(y)).map(x => /^\s*(\d+)\s*\/\s*(\d{2,4})\s*$/.exec(x.numero || "")).filter(m => m && y.endsWith(m[2])).sort((a, b) => b[1] - a[1]);
+  return l.length ? (+l[0][1] + 1) + "/" + l[0][2] : "1/" + y;
+}
+window.__ncDa = id => { document.querySelectorAll(".ov").forEach(o => o.remove()); formNota({ncFatturaId: id}); };
+// ↩ Nota di credito: si scrive in positivo, si salva in negativo; "Compensa con la fattura" toglie l'importo da quella fattura
+function formNota(n = {}){
+  const aperto = f => r2c(residuo(f) + (n.id && n.ncFatturaId === f.id ? Math.abs(fatTot(n)) : 0));
+  const riempi = v => { const f = byId("fatture", v.ncFatturaId); if (!f) return; v.clienteId = f.clienteId || ""; v.clienteNome = f.clienteNome || ""; v.iva = String(f.iva ?? 22);
+    const gia = ncDi(f).filter(x => x.id !== n.id).reduce((s, x) => s + Math.abs(num(x.imponibile)), 0); v.imponibile = Math.max(0, r2c(num(f.imponibile) - gia)) || "";
+    v.descrizione = `Storno fattura n. ${f.numero || ""} del ${fd(f.data)}`; };
+  const vals = n.id ? {...n, imponibile: Math.abs(num(n.imponibile)) || "", iva: String(n.iva ?? 22), ncFatturaId: n.ncFatturaId || ""} : {...n}; if (!n.id && n.ncFatturaId) riempi(vals);
+  const fatOpts = v => { const l = (S.fatture || []).filter(f => !isNC(f) && (f.id === v.ncFatturaId || !isStorn(f))), mio = f => (v.clienteId && f.clienteId === v.clienteId) || (v.clienteNome && nomeFat(f) === v.clienteNome) ? 0 : 1;
+    l.sort((a, b) => mio(a) - mio(b) || !!a.pagata - !!b.pagata || (b.data || "").localeCompare(a.data || ""));
+    return [["", "— Nessuna: registro solo la nota —"], ...l.map(f => [f.id, `${nomeFat(f)} · N. ${f.numero || "—"} del ${fd(f.data)} · ${eur(fatTot(f))}${f.pagata ? " · già pagata" : aperto(f) < fatTot(f) - 0.005 ? " · da incassare " + eur(aperto(f)) : ""}`])]; };
+  const esito = v => { const f = byId("fatture", v.ncFatturaId), t = Math.abs(fatTot(v)); if (!f) return "Nota non compensata: abbassa il fatturato, ma le fatture del cliente restano da incassare per intero.";
+    if (!t) return "Scrivi l'importo della nota.";
+    const altre = ncDi(f).filter(x => x.id !== n.id).reduce((s, x) => s + Math.abs(fatTot(x)), 0), tot = fatTot(f), ric = ricevutoDi(f), resta = r2c(tot - ric - altre - t), tutta = altre + t >= tot - 0.011;
+    return (tutta ? `✅ La nota <b>annulla</b> la fattura n. ${esc(f.numero || "")} (${eur(tot)}): non risulta più da incassare.` : `La fattura n. ${esc(f.numero || "")} passa da ${eur(tot)} a <b>${eur(r2c(tot - altre - t))}</b>${resta > 0.005 ? `: restano da incassare <b>${eur(resta)}</b>.` : ": non resta niente da incassare."}`)
+      + (resta < -0.011 ? `<br>⚠️ Il cliente resta a credito di <b>${eur(-resta)}</b>: da rimborsare, oppure compensa la nota con un'altra sua fattura.` : "")
+      + (altre + t > tot + 0.011 ? `<br>⚠️ La nota è più alta della fattura: controlla l'importo.` : ""); };
+  // nota eliminata o spostata su un'altra fattura: se quella di prima risultava saldata solo grazie alla nota, torna da incassare
+  const riapri = async () => { const f = byId("fatture", n.ncFatturaId); if (!f || !f.pagata || !num(f.incassato)) return;
+    const altre = ncDi(f).filter(x => x.id !== n.id).reduce((s, x) => s + Math.abs(fatTot(x)), 0); if (num(f.incassato) + altre < fatTot(f) - 0.011) await patch("fatture", f.id, {pagata: false, dataPagamento: ""}); };
+  let nuovoFile = null; const fileOra = () => nuovoFile || (n.file && n.file.url ? n.file : null);
+  const fileHtml = () => { const fl = fileOra(); return fl ? `<a href="${esc(fl.url)}" target="_blank" rel="noopener">📎 ${esc(fl.nome || "Apri il file")}</a>` : `<span class="m">nessun file allegato</span>`; };
+  window.__fatFileForm = scegliFileFat(fl => { nuovoFile = fl; const lab = document.getElementById("fatFileLab"); if (lab) lab.innerHTML = fileHtml(); });
+  openForm({title: n.id ? "Nota di credito " + (n.numero || "") : "Nuova nota di credito", values: vals,
+    intro: `<div class="banner info">Scrivi gli importi <b>senza il meno</b>: ci pensa il gestionale. La nota di credito elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>`,
+    fields: [
+      {k:"ncFatturaId", label:"Compensa con la fattura", type:"select", search:true, rerender:true, options: fatOpts, onChange: v => { if (!n.id || !num(v.imponibile)) riempi(v); }},
+      {k:"clienteId", label:"Cliente dalla rubrica (facoltativo)", type:"select", search:true, rerender:true, options: v => cliOpts("— Nessuno: scrivo il nome qui sotto —", v && v.clienteId)},
+      {k:"clienteNome", label:"Nome sulla nota / ragione sociale (se diverso dalla rubrica)", list: () => (S.clienti || []).map(c => c.nome).filter(Boolean)},
+      {k:"numero", label:"Numero della nota", def: numeroNota, half:true, req:true}, {k:"data", label:"Data", type:"date", def: today, half:true, req:true},
+      {k:"descrizione", label:"Descrizione / motivo"},
+      {k:"imponibile", label:"Imponibile da togliere €", type:"number", req:true, half:true},
+      {k:"iva", label:"IVA", type:"select", options:[["22","22%"],["10","10%"],["4","4%"],["0","0%"]], def:"22", half:true},
+      {k:"tot", type:"info", html: v => `Totale nota <b>${eur(-Math.abs(fatTot(v)))}</b>`},
+      {k:"esito", type:"info", html: esito},
+      {k:"allegato", type:"info", html: () => `<div class="row wrap" style="gap:8px;align-items:center"><b>PDF della nota:</b><span id="fatFileLab" style="flex:1;min-width:0">${fileHtml()}</span><button type="button" class="btn sm" data-fatfileform onmousedown="event.preventDefault()" onclick="window.__fatFileForm && window.__fatFileForm()">${fileOra() ? "↻ Cambia file" : "📎 Allega PDF o foto"}</button></div>`}],
+    saveLabel: "Salva la nota",
+    onSave: async v => {
+      const imp = r2c(Math.abs(num(v.imponibile))); if (!imp) { toast("Scrivi l'importo della nota", 3000); throw new Error("imp"); }
+      v.clienteNome = String(v.clienteNome || "").trim();
+      if (!v.clienteId && v.clienteNome) { const c = cliDaNome(v.clienteNome); if (c) { v.clienteId = c.id; v.clienteNome = ""; } }
+      if (!v.clienteId && !v.clienteNome) { toast("Scegli il cliente dalla rubrica oppure scrivi il nome", 3500); throw new Error("cliente"); }
+      if (v.clienteId && v.clienteNome === cliName(v.clienteId)) v.clienteNome = "";
+      ["tot", "esito", "allegato"].forEach(k => delete v[k]);
+      const f = byId("fatture", v.ncFatturaId), {id: _id, ...prima} = n;
+      const doc = {...prima, ...v, tipo: "Nota di credito", imponibile: -imp, pagata: true, dataPagamento: v.data, scadenza: "", ...(nuovoFile ? {file: nuovoFile} : {})};
+      if (f && f.preventivoId) doc.preventivoId = f.preventivoId; // così il preventivo torna da fatturare per quella parte
+      if (n.id && n.ncFatturaId && n.ncFatturaId !== v.ncFatturaId) await riapri();
+      await save("fatture", n.id, doc);
+      toast(f ? (isStorn(byId("fatture", f.id)) ? `↩ Nota salvata: la fattura n. ${f.numero || ""} è annullata` : `↩ Nota salvata e compensata con la fattura n. ${f.numero || ""}`) : "↩ Nota di credito salvata", 3500); render(); },
+    onDelete: n.id ? async () => { await riapri(); await remove("fatture", n.id); closeModal(); render(); } : null
+  });
+}
+// sceglie e carica il PDF/foto di una fattura o nota, poi chiama ok({id, url, …})
+const scegliFileFat = ok => () => {
+  if (!assetsNS) { toast("Il caricamento dei file non è attivo: controlla la connessione", 4000); return; }
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,image/*";
+  inp.onchange = async () => { const file = inp.files && inp.files[0]; if (!file) return; toast("Carico il file…", 60000);
+    try { const type = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
+      const up = await assetsNS.upload(new Blob([await file.arrayBuffer()], {type}), {type, cartella: "contabilita"});
+      ok({id: up.id, url: up.url, path: up.path || "", nome: file.name, tipo: type});
+      const bt = document.querySelector("[data-fatfileform]"); if (bt) bt.textContent = "↻ Cambia file";
+      clearToasts(); toast("📎 File pronto: si salva con il documento", 3000);
+    } catch(e) { clearToasts(); toast("Caricamento non riuscito, riprova", 4000); } };
+  inp.click(); };
 function formFattura(f = {}){
+  if (isNC(f)) return formNota(f);
+  const storn = stornatoDi(f);
   const y = new Date().getFullYear();
   const nextN = () => { const ns = S.fatture.map(q => String(q.numero || "")).filter(n => n.endsWith("/" + y)).map(n => parseInt(n)); return (ns.length ? Math.max(...ns) + 1 : 1) + "/" + y; };
   let nuovoFile = null; const fileOra = () => nuovoFile || (f.file && f.file.url ? f.file : null);
   const fileHtml = () => { const fl = fileOra(); return fl ? `<a href="${esc(fl.url)}" target="_blank" rel="noopener">📎 ${esc(fl.nome || "Apri il file")}</a>` : `<span class="m">nessun file allegato</span>`; };
-  window.__fatFileForm = () => {
-    if (!assetsNS) { toast("Il caricamento dei file non è attivo: controlla la connessione", 4000); return; }
-    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,image/*";
-    inp.onchange = async () => { const file = inp.files && inp.files[0]; if (!file) return; toast("Carico il file…", 60000);
-      try { const type = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
-        const up = await assetsNS.upload(new Blob([await file.arrayBuffer()], {type}), {type, cartella: "contabilita"});
-        nuovoFile = {id: up.id, url: up.url, path: up.path || "", nome: file.name, tipo: type};
-        const lab = document.getElementById("fatFileLab"); if (lab) lab.innerHTML = fileHtml();
-        const bt = document.querySelector("[data-fatfileform]"); if (bt) bt.textContent = "↻ Cambia file";
-        clearToasts(); toast("📎 File pronto: viene salvato con la fattura", 3000);
-      } catch(e) { clearToasts(); toast("Caricamento non riuscito, riprova", 4000); } };
-    inp.click(); };
+  window.__fatFileForm = scegliFileFat(fl => { nuovoFile = fl; const lab = document.getElementById("fatFileLab"); if (lab) lab.innerHTML = fileHtml(); });
   const pianoF = v => { const n = num(v.rateN); if (n > 1) pianoRate(v.data, v.termini, n, fatTot(v)).forEach((r, i) => { v["rataS" + i] = r.scadenza; v["rataI" + i] = r.importo; }); };
   openForm({ title: f.id ? "Fattura " + (f.numero || "") : "Nuova fattura", values: {...f, ...rateInValori(f), pagamenti: pagFat(f)},
-    intro: `<div class="banner info">Registro di fatture e incassi. La fattura elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>${f.file && f.file.url ? `<div style="margin:8px 0"><a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri il PDF della fattura</a></div>` : ""}${f.tipo === "Nota di credito" ? `<div class="banner warn">Nota di credito: gli importi sono negativi.</div>` : ""}${f.stornata ? `<div class="banner warn">Fattura stornata con nota di credito.</div>` : ""}`,
+    intro: `<div class="banner info">Registro di fatture e incassi. La fattura elettronica va comunque trasmessa allo SdI con il tuo software o commercialista.</div>${f.file && f.file.url ? `<div style="margin:8px 0"><a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri il PDF della fattura</a></div>` : ""}${storn ? `<div class="banner warn">↩ ${isStorn(f) ? "Fattura annullata" : "Fattura ridotta"} con nota di credito ${ncDi(f).map(x => `n. ${esc(x.numero || "—")} (${eur(fatTot(x))})`).join(", ")}.${!isStorn(f) && !f.pagata ? ` Restano da incassare <b>${eur(residuo(f))}</b>.` : ""}${creditoCli(f) ? ` Il cliente è a credito di <b>${eur(creditoCli(f))}</b>.` : ""}</div>` : f.stornata ? `<div class="banner warn">Fattura stornata con nota di credito.</div>` : ""}${f.id && !isStorn(f) ? `<div style="margin:8px 0"><button type="button" class="btn sm" onclick="window.__ncDa('${esc(f.id)}')">↩ Fai una nota di credito</button></div>` : ""}`,
     fields: [
       {k:"clienteId", label:"Cliente dalla rubrica (facoltativo)", type:"select", search:true, options: v => cliOpts("— Nessuno: scrivo il nome qui sotto —", v && v.clienteId)},
       {k:"clienteNome", label:"Nome sulla fattura / ragione sociale (se diverso dalla rubrica o cliente non in rubrica)", ph: "es. ROSSI IMPIANTI S.R.L.", list: () => (S.clienti || []).map(c => c.nome).filter(Boolean)},
@@ -959,10 +1043,10 @@ function formFattura(f = {}){
         {k:"rataI" + i, label:`${i + 1}ª rata: importo €`, type:"number", half:true, show: v => num(v.rateN) > 1 && i < num(v.rateN)}]).flat(),
       {k:"rateInfo", type:"info", show: v => num(v.rateN) > 1, html: v => { const n = num(v.rateN), tot = Array.from({length: n}, (_, i) => num(v["rataI" + i])).reduce((a, b) => a + b, 0), diff = Math.round((fatTot(v) - tot) * 100) / 100;
         return diff ? `<span style="color:var(--bad)">Le rate fanno ${eur(tot)}: ${diff > 0 ? "mancano" : "ci sono in più"} ${eur(Math.abs(diff))} rispetto al totale della fattura.</span>` : `Le ${n} rate fanno ${eur(tot)}, uguale al totale. Ogni rata compare da sola nello 📅 Scadenziario.`; }},
-      {k:"pagamenti", label:"💶 Acconti / incassi parziali ricevuti", type:"rows", addLabel:"Aggiungi acconto", rerender:true, show: v => v.tipo !== "Nota di credito" && num(v.rateN) <= 1,
+      {k:"pagamenti", label:"💶 Acconti / incassi parziali ricevuti", type:"rows", addLabel:"Aggiungi acconto", rerender:true, show: v => num(v.rateN) <= 1,
         newRow: () => ({data: today(), importo: "", metodo: "Bonifico", nota: ""}),
         cols: [{k:"data", label:"Data", type:"date", w:2}, {k:"importo", label:"Importo €", type:"number", w:2}, {k:"metodo", label:"Come", type:"select", options: METODI_PAG, w:2}, {k:"nota", label:"Nota", w:2}]},
-      {k:"pagInfo", type:"info", show: v => num(v.rateN) <= 1 && (v.pagamenti || []).some(p => num(p.importo)), html: v => { const pg = (v.pagamenti || []).reduce((s, p) => s + num(p.importo), 0), r = Math.round((fatTot(v) - pg) * 100) / 100;
+      {k:"pagInfo", type:"info", show: v => num(v.rateN) <= 1 && (v.pagamenti || []).some(p => num(p.importo)), html: v => { const pg = (v.pagamenti || []).reduce((s, p) => s + num(p.importo), 0), r = r2c(fatTot(v) - storn - pg);
         return `<div class="info">Incassato finora <b>${eur(pg)}</b> · ${r <= 0.005 ? "✅ saldata" : `da incassare <b>${eur(r)}</b>`}</div>`; }},
       {k:"pagata", label:"Pagata", type:"checkbox", rerender:true},
       {k:"dataPagamento", label:"Data pagamento", type:"date", show: v => v.pagata, def: ""},
@@ -972,7 +1056,7 @@ function formFattura(f = {}){
       v.clienteNome = String(v.clienteNome || "").trim(); delete v.pagInfo;
       if (num(v.rateN) <= 1 && Array.isArray(v.pagamenti)) { v.pagamenti = v.pagamenti.map(p => ({data: p.data || today(), importo: Math.round(num(p.importo) * 100) / 100, metodo: p.metodo || "", nota: p.nota || ""})).filter(p => p.importo > 0);
         v.incassato = Math.round(v.pagamenti.reduce((s, p) => s + p.importo, 0) * 100) / 100;
-        if (v.pagamenti.length && v.incassato >= fatTot(v) - 0.005 && !v.pagata) { v.pagata = true; v.dataPagamento = v.pagamenti[v.pagamenti.length - 1].data; } }
+        if (v.pagamenti.length && v.incassato >= fatTot(v) - storn - 0.005 && !v.pagata) { v.pagata = true; v.dataPagamento = v.pagamenti[v.pagamenti.length - 1].data; } }
       if (!v.clienteId && v.clienteNome) { const c = cliDaNome(v.clienteNome); if (c) { v.clienteId = c.id; v.clienteNome = ""; } }
       if (!v.clienteId && !v.clienteNome) { toast("Scegli il cliente dalla rubrica oppure scrivi il nome", 3500); throw new Error("cliente"); }
       if (v.clienteId && v.clienteNome === cliName(v.clienteId)) v.clienteNome = "";
@@ -982,8 +1066,9 @@ function formFattura(f = {}){
         if (rate.some(r => !r.scadenza)) { toast("Manca la scadenza di una rata"); throw new Error("rate"); }
         const sm = rate.reduce((a, r) => a + r.importo, 0);
         if (Math.abs(sm - tot) > 0.01) { toast(`Le rate fanno ${eur(sm)} ma la fattura è di ${eur(tot)}: correggi gli importi`, 5000); throw new Error("rate"); }
-        const aperta = rate.find(r => !r.pagata); v.rate = rate; v.scadenza = aperta ? aperta.scadenza : rate[n - 1].scadenza; v.pagata = !aperta;
-        v.incassato = Math.round(rate.filter(r => r.pagata).reduce((a, r) => a + r.importo, 0) * 100) / 100;
+        if (storn) { const nette = rateNette({id: f.id, rate: rate.map((r, i) => vecchie[i] && vecchie[i].pagata ? {...r, incassato: vecchie[i].incassato ?? r.importo} : {...r, pagata: false})}); rate.forEach((r, i) => { r.netto = nette[i].netto; if (r.pagata) r.incassato = r.netto; }); }
+        const aperta = rate.find(r => !r.pagata && !(storn && r.netto <= 0.005)); v.scadenza = aperta ? aperta.scadenza : rate[n - 1].scadenza; v.pagata = !aperta && rate.some(r => r.pagata);
+        v.incassato = r2c(rate.filter(r => r.pagata).reduce((a, r) => a + num(r.incassato ?? r.importo), 0)); rate.forEach(r => delete r.netto); v.rate = rate;
       } else if (vecchie.length > 1) { v.rate = []; v.incassato = 0; }
       for (let i = 0; i < 12; i++) { delete v["rataS" + i]; delete v["rataI" + i]; } delete v.rateInfo; delete v.rateN; delete v.tot; delete v.allegato;
       if (nuovoFile) v.file = nuovoFile;
@@ -2031,8 +2116,8 @@ function vOggi(){
   const oggi = S.interventi.filter(x => inGiorno(x, t) && x.stato !== "Annullato").sort((a, b) => oraDelGiorno(a, t).padStart(5, "0").localeCompare(oraDelGiorno(b, t).padStart(5, "0")));
   const daVer = S.interventi.filter(x => x.rapportino && !x.verificato).sort((a,b) => (b.rapportino.inviatoIl || "").localeCompare(a.rapportino.inviatoIl || ""));
   const scad = S.impianti.filter(i => i.prossimaManutenzione && i.prossimaManutenzione <= in30).filter(i => !S.interventi.some(x => x.impiantoId === i.id && x.stato === "Programmato" && x.data >= t)).sort((a,b) => a.prossimaManutenzione.localeCompare(b.prossimaManutenzione));
-  const fatScad = S.fatture.filter(f => !f.pagata && f.scadenza && f.scadenza < t);
-  const daInc = S.fatture.filter(f => !f.pagata).reduce((s, f) => s + fatTot(f), 0);
+  const fatScad = S.fatture.filter(f => daIncassare(f) && f.scadenza && f.scadenza < t);
+  const daInc = S.fatture.filter(daIncassare).reduce((s, f) => s + residuo(f), 0);
   const low = S.magazzino.filter(m => num(m.quantita) <= num(m.scortaMinima) && num(m.scortaMinima) > 0);
   const empty0 = !S.clienti.length && !S.interventi.length;
   const patAl = TEC().filter(x => x.patScad && x.patScad <= addDays(t, 60));
@@ -2401,7 +2486,7 @@ function lavoriCliente(c, fat){
 }
 
 const prevCard = p => { const t = prevTot(p); const s = p.stato || "Bozza"; return `<div class="card tap" data-prev="${p.id}"><div class="row"><span class="t">N. ${esc(p.numero)} · ${esc(cliName(p.clienteId))}</span><span class="sp"></span><span class="chip ${s === "Accettato" ? "ok" : s === "Rifiutato" ? "bad" : s === "Inviato" ? "pri" : ""}">${esc(s)}</span></div><div class="row m"><span>${(p.documenti || []).length ? "📎 " : ""}${esc(fd(p.data))}${p.creatoDa && !p.archivio ? " · " + esc(p.creatoDa) : ""}${p.oggetto ? " · " + esc(p.oggetto) : ""}</span><span class="sp"></span><b class="money" style="color:var(--ink)">${eur(t.tot)}</b></div></div>`; };
-const fatCard = f => { const sc = !f.pagata && f.scadenza && f.scadenza < today(); return `<div class="card tap" data-fat="${f.id}"><div class="row"><span class="t">N. ${esc(f.numero)} · ${esc(nomeFat(f))}</span><span class="sp"></span><span class="chip ${f.tipo === "Nota di credito" || f.stornata ? "" : f.pagata ? "ok" : sc ? "bad" : "warn"}">${f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : f.pagata ? "Pagata" : sc ? "Scaduta" : "Da incassare"}</span></div><div class="row m"><span>${f.file ? "📎 " : ""}${esc(fd(f.data))}${f.scadenza && !f.pagata ? " · scade " + esc(fd(f.scadenza)) : ""}</span><span class="sp"></span><b class="money" style="color:var(--ink)">${eur(fatTot(f))}</b></div>${!f.pagata && num(f.incassato) && f.tipo !== "Nota di credito" ? `<div class="m" style="margin-top:2px">💶 Acconti ${eur(num(f.incassato))} · <b>da incassare ${eur(residuo(f))}</b></div>` : ""}${f.file && f.file.url || !f.pagata ? `<div class="row" style="margin-top:8px;gap:6px">${f.file && f.file.url ? `<a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri ${/xml/i.test((f.file.tipo || "") + (f.file.nome || "")) ? "XML" : "PDF"}</a>` : ""}${!f.pagata ? `<button class="btn sm" data-paga="${f.id}">Segna pagata</button>` : ""}</div>` : ""}</div>`; };
+const fatCard = f => { const [st, stc] = statoFat(f), ap = daIncassare(f), nc = ncDi(f), rif = isNC(f) && f.ncFatturaId ? byId("fatture", f.ncFatturaId) : null; return `<div class="card tap" data-fat="${f.id}"><div class="row"><span class="t">N. ${esc(f.numero)} · ${esc(nomeFat(f))}</span><span class="sp"></span><span class="chip ${stc}">${st}</span></div><div class="row m"><span>${f.file ? "📎 " : ""}${esc(fd(f.data))}${f.scadenza && ap ? " · scade " + esc(fd(f.scadenza)) : ""}</span><span class="sp"></span><b class="money" style="color:var(--ink)">${eur(fatTot(f))}</b></div>${nc.length ? `<div class="m" style="margin-top:2px">↩ Nota di credito ${nc.map(x => `n. ${esc(x.numero || "—")}`).join(", ")}: ${eur(-stornatoDi(f))}${ap && !num(f.incassato) ? ` · <b>da incassare ${eur(residuo(f))}</b>` : ""}${creditoCli(f) ? ` · <b style="color:var(--bad)">cliente a credito di ${eur(creditoCli(f))}</b>` : ""}</div>` : ""}${isNC(f) ? `<div class="m" style="margin-top:2px">${rif ? `↩ Compensata con la fattura n. ${esc(rif.numero || "—")} del ${esc(fd(rif.data))}` : `Non compensata: tocca la nota per collegarla a una fattura`}</div>` : ""}${ap && num(f.incassato) ? `<div class="m" style="margin-top:2px">💶 Acconti ${eur(num(f.incassato))} · <b>da incassare ${eur(residuo(f))}</b></div>` : ""}${f.file && f.file.url || ap || (!isNC(f) && !isStorn(f)) ? `<div class="row" style="margin-top:8px;gap:6px">${f.file && f.file.url ? `<a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎 Apri ${/xml/i.test((f.file.tipo || "") + (f.file.nome || "")) ? "XML" : "PDF"}</a>` : ""}${ap ? `<button class="btn sm" data-paga="${f.id}">Segna pagata</button>` : ""}${!isNC(f) && !isStorn(f) ? `<button class="btn sm" data-ncda="${f.id}">↩ Nota di credito</button>` : ""}</div>` : ""}</div>`; };
 
 function vDocumenti(){
   const q = ui.q.toLowerCase(), t = today();
@@ -2416,7 +2501,7 @@ function vDocumenti(){
     h += `<div class="tiles" style="margin-bottom:10px"><div class="tile"><div class="n">${inv.length}</div><div class="l">In attesa di risposta</div></div><div class="tile"><div class="n money" style="font-size:19px">${eur(acc.reduce((s,p) => s + prevTot(p).tot, 0))}</div><div class="l">Accettati (${acc.length})</div></div></div>`;
     h += vPrevMesi(m);
   } else {
-    const F = {aperte: f => !f.pagata, scadute: f => !f.pagata && f.scadenza && f.scadenza < t, pagate: f => f.pagata, tutte: () => true};
+    const F = {aperte: daIncassare, scadute: f => daIncassare(f) && f.scadenza && f.scadenza < t, pagate: f => f.pagata, tutte: () => true};
     const l = S.fatture.filter(m).filter(F[ui.fatF]).sort((a,b) => (b.data||"").localeCompare(a.data||""));
     h += `<div class="seg">${[["aperte","Da incassare"],["scadute","Scadute"],["pagate","Pagate"],["tutte","Tutte"]].map(([k,lb]) => `<button class="${ui.fatF === k ? "on" : ""}" data-fatf="${k}">${lb}</button>`).join("")}</div>`;
     h += `<div class="card row"><span class="m">Totale in elenco</span><span class="sp"></span><b class="money">${eur(l.reduce((s,f) => s + fatTot(f), 0))}</b></div>`;
@@ -3908,20 +3993,20 @@ function vPrezzi(){
 
 // ---- incassi e solleciti ----
 function testoSollecito(c, fs){
-  const tot = fs.reduce((s, f) => s + fatTot(f), 0);
+  const tot = fs.reduce((s, f) => s + residuo(f), 0);
   return `Buongiorno ${c?.nome || ""},\nvi scriviamo da ${AZIENDA.nome} per ricordarvi ${fs.length === 1 ? "la fattura" : "le fatture"} ancora da saldare:\n` +
-    fs.map(f => `- n. ${f.numero} del ${fd(f.data)}: ${eur(fatTot(f))}${f.scadenza ? " (scadenza " + fd(f.scadenza) + ")" : ""}`).join("\n") +
+    fs.map(f => `- n. ${f.numero} del ${fd(f.data)}: ${eur(residuo(f))}${f.scadenza ? " (scadenza " + fd(f.scadenza) + ")" : ""}`).join("\n") +
     `\nTotale ${eur(tot)}.\nSe avete già provveduto, ignorate pure questo messaggio. Per qualsiasi chiarimento siamo a disposizione.\nGrazie e buona giornata,\n${AZIENDA.nome} - Tel. ${AZIENDA.tel}`;
 }
 function vIncassi(){
-  const t = today(), aperte = S.fatture.filter(f => !f.pagata);
+  const t = today(), aperte = S.fatture.filter(daIncassare);
   const per = {}; aperte.forEach(f => (per[f.clienteId] = per[f.clienteId] || []).push(f));
-  const righe = Object.entries(per).map(([cid, fs]) => ({cid, fs: fs.sort((a, b) => (a.scadenza || "").localeCompare(b.scadenza || "")), tot: fs.reduce((s, f) => s + fatTot(f), 0), scad: fs.filter(f => f.scadenza && f.scadenza < t)})).sort((a, b) => b.scad.length - a.scad.length || b.tot - a.tot);
-  const totScad = aperte.filter(f => f.scadenza && f.scadenza < t).reduce((s, f) => s + fatTot(f), 0);
-  return `<div class="tiles" style="margin-bottom:10px"><div class="tile"><div class="n money" style="font-size:19px">${eur(aperte.reduce((s, f) => s + fatTot(f), 0))}</div><div class="l">Da incassare (${aperte.length})</div></div><div class="tile"><div class="n money" style="font-size:19px;color:${totScad ? "var(--bad)" : "inherit"}">${eur(totScad)}</div><div class="l">Già scadute</div></div></div>
+  const righe = Object.entries(per).map(([cid, fs]) => ({cid, fs: fs.sort((a, b) => (a.scadenza || "").localeCompare(b.scadenza || "")), tot: fs.reduce((s, f) => s + residuo(f), 0), scad: fs.filter(f => f.scadenza && f.scadenza < t)})).sort((a, b) => b.scad.length - a.scad.length || b.tot - a.tot);
+  const totScad = aperte.filter(f => f.scadenza && f.scadenza < t).reduce((s, f) => s + residuo(f), 0);
+  return `<div class="tiles" style="margin-bottom:10px"><div class="tile"><div class="n money" style="font-size:19px">${eur(aperte.reduce((s, f) => s + residuo(f), 0))}</div><div class="l">Da incassare (${aperte.length})</div></div><div class="tile"><div class="n money" style="font-size:19px;color:${totScad ? "var(--bad)" : "inherit"}">${eur(totScad)}</div><div class="l">Già scadute</div></div></div>
   ${righe.length ? righe.map(r => { const c = byId("clienti", r.cid), txt = testoSollecito(c, r.scad.length ? r.scad : r.fs), ult = r.fs.map(f => f.ultimoSollecito).filter(Boolean).sort().pop();
     return `<div class="card"><div class="row"><span class="t">${esc(c?.nome || "Cliente")}</span><span class="sp"></span><b class="money">${eur(r.tot)}</b></div>
-    ${r.fs.map(f => { const gg = f.scadenza ? giorniDa(f.scadenza) : 0; return `<div class="row m" style="padding:2px 0"><span class="tap" data-fat="${f.id}" style="flex:1;cursor:pointer">N. ${esc(f.numero)} · ${eur(fatTot(f))}</span>${f.scadenza ? `<span class="chip ${gg > 0 ? "bad" : "warn"}">${gg > 0 ? "scaduta da " + gg + " gg" : "scade " + fd(f.scadenza)}</span>` : ""}<button class="btn sm" data-pagata="${f.id}">✓ Pagata</button></div>`; }).join("")}
+    ${r.fs.map(f => { const gg = f.scadenza ? giorniDa(f.scadenza) : 0; return `<div class="row m" style="padding:2px 0"><span class="tap" data-fat="${f.id}" style="flex:1;cursor:pointer">N. ${esc(f.numero)} · ${eur(residuo(f))}</span>${f.scadenza ? `<span class="chip ${gg > 0 ? "bad" : "warn"}">${gg > 0 ? "scaduta da " + gg + " gg" : "scade " + fd(f.scadenza)}</span>` : ""}<button class="btn sm" data-pagata="${f.id}">✓ Pagata</button></div>`; }).join("")}
     ${ult ? `<div class="m">Ultimo sollecito: ${esc(fd(ult))}</div>` : ""}
     <div class="row wrap" style="gap:6px;margin-top:8px">${waBtn(c?.telefono, txt, "💬 Sollecito WhatsApp")}${c?.email ? mailBtn(c.email, `${AZIENDA.nome} - promemoria pagamento`, txt, "✉️ Sollecito email") : ""}<button class="btn sm" data-sollecitato="${esc(r.cid)}">Segna sollecitato oggi</button></div></div>`; }).join("") : empty("Nessuna fattura da incassare. 🎉")}`;
 }
@@ -4263,8 +4348,8 @@ function formContab(d = {}){
 }
 // Contabilità divisa: Vendite (fatture emesse, collezione fatture) · Acquisti (fatture fornitori, collezione contabilita) · Riepilogo
 const fatValida = f => true; // fattura stornata + nota di credito si annullano a vicenda: nei totali contano entrambe
-const daIncassare = f => !f.pagata && !f.stornata && f.tipo !== "Nota di credito";
-const residuo = f => Math.max(0, fatTot(f) - num(f.incassato));
+const daIncassare = f => !f.pagata && !isNC(f) && !isStorn(f) && !(stornatoDi(f) && residuo(f) <= 0.005);
+const residuo = f => Math.max(0, fatTot(f) - num(f.incassato) - stornatoDi(f));
 // barra del periodo (anno + mesi) e raggruppamento per mese, usati da Vendite e Acquisti
 function periodoBar(lista){
   const anni = [...new Set(lista.map(x => (x.data || "").slice(0, 4)).filter(a => a >= "2000" && a <= today().slice(0, 4)))].sort().reverse();
@@ -4310,16 +4395,16 @@ function vContabVendite(){
   const all = (S.fatture || []).filter(fatValida), P = periodoBar(all);
   const daInc = all.filter(daIncassare), scad = daInc.filter(f => f.scadenza && f.scadenza < t);
   let l = (S.fatture || []).filter(P.filtra);
-  if (F === "dainc") l = daInc.slice(); if (F === "nc") l = l.filter(f => f.tipo === "Nota di credito" || f.stornata);
+  if (F === "dainc") l = daInc.slice(); if (F === "nc") l = l.filter(f => isNC(f) || isStorn(f) || stornatoDi(f));
   if (q) l = l.filter(f => [f.numero, nomeFat(f), f.descrizione].join(" ").toLowerCase().includes(q));
   l.sort((a, b) => (b.data || "").localeCompare(a.data || "") || (parseInt(b.numero) || 0) - (parseInt(a.numero) || 0));
   const per = P.mese ? MESI_LUNGHI[+P.mese - 1] + " " + P.anno : "tutto il " + P.anno;
-  return `${P.html}${totBox("🟢 Fatturato di " + per + (q ? " (con la ricerca)" : ""), l.reduce((s, f) => s + num(f.imponibile), 0), l.reduce((s, f) => s + fatTot(f), 0), l.filter(f => f.tipo !== "Nota di credito" && !f.stornata).length, "var(--menta-2,#d6f5e8)")}
+  return `${P.html}${totBox("🟢 Fatturato di " + per + (q ? " (con la ricerca)" : ""), l.reduce((s, f) => s + num(f.imponibile), 0), l.reduce((s, f) => s + fatTot(f), 0), l.filter(f => !isNC(f) && !isStorn(f)).length, "var(--menta-2,#d6f5e8)")}
   <div class="tiles" style="margin-bottom:10px">
     <div class="tile" data-convf="dainc"><div class="n money" style="font-size:19px">${eur(daInc.reduce((s, f) => s + residuo(f), 0))}</div><div class="l">Da incassare (${daInc.length})</div></div>
     <div class="tile" data-convf="dainc"><div class="n" style="color:${scad.length ? "var(--bad)" : "inherit"}">${scad.length}</div><div class="l">Scadute</div></div></div>
   <div class="seg">${[["tutte", "Tutte"], ["dainc", "Da incassare"], ["nc", "Note di credito"]].map(([k, lb]) => `<button class="${F === k ? "on" : ""}" data-convf="${k}">${lb}</button>`).join("")}</div>
-  <div class="row wrap" style="gap:8px;margin-bottom:10px"><button class="btn pri big" data-contab="upv" style="flex:1 1 60%">⬆ Carica fatture emesse (PDF, foto o XML)</button><button class="btn" data-contab="newv" style="flex:1 1 30%">+ Nuova fattura a mano</button></div>
+  <div class="row wrap" style="gap:8px;margin-bottom:10px"><button class="btn pri big" data-contab="upv" style="flex:1 1 60%">⬆ Carica fatture emesse (PDF, foto o XML)</button><button class="btn" data-contab="newv" style="flex:1 1 30%">+ Nuova fattura a mano</button><button class="btn" data-contab="newnc" style="flex:1 1 30%">↩ Nuova nota di credito</button></div>
   <input class="search" placeholder="Cerca cliente, numero…" value="${esc(ui.q)}" data-q>
   ${l.length ? perMese(l, f => num(f.imponibile), fatTot, fatCard) : empty("Nessuna fattura in questo periodo.")}`;
 }
@@ -4347,7 +4432,7 @@ function leggiFatturaXml(txt){
     cliente: {nome, piva: tag(sez(ces, "IdFiscaleIVA"), "IdCodice"), cf: tag(sez(ces, "DatiAnagrafici"), "CodiceFiscale"),
       indirizzo: [tag(sede, "Indirizzo"), tag(sede, "NumeroCivico")].filter(Boolean).join(" "), cap: tag(sede, "CAP"), citta: tag(sede, "Comune"), provincia: tag(sede, "Provincia")},
     fattura: {numero: tag(gen, "Numero"), data: tag(gen, "Data"), tipo: /TD04/.test(tipoDoc) ? "Nota di credito" : undefined,
-      descrizione: (tag(gen, "Causale") || righe.slice(0, 3).join(" · ")).slice(0, 200), imponibile: Math.round(imponibile * 100) / 100, iva,
+      descrizione: (tag(gen, "Causale") || righe.slice(0, 3).join(" · ")).slice(0, 200), imponibile: r2c(/TD04/.test(tipoDoc) ? -Math.abs(imponibile) : imponibile), iva,
       totaleXml: Math.round(tot * 100) / 100, scadenza: tag(pag, "DataScadenzaPagamento") || "", metodo: MP[tag(pag, "ModalitaPagamento")] || "Bonifico"}
   };
 }
@@ -4382,7 +4467,7 @@ function caricaVendite(){
         if (pdf) { usati.add(pdf); try { file = await carica(pdf); } catch(e) {} }
         if (!file) { try { file = await carica(f); } catch(e) {} }
         const {totaleXml, ...dati} = F; Object.keys(dati).forEach(k => dati[k] === undefined && delete dati[k]);
-        await save("fatture", null, {...dati, clienteId: cli ? cli.id : "", pagata: false, ...(file ? {file} : {}), caricataDa: "xml"}); fatte++;
+        await save("fatture", null, {...dati, clienteId: cli ? cli.id : "", pagata: isNC(F), ...(file ? {file} : {}), caricataDa: "xml"}); fatte++;
       } catch(e) { errori.push(f.name + errDet(e)); }
     }
     clearToasts();
@@ -4769,9 +4854,9 @@ const residuoAcq = d => d && d.pagata ? 0 : Math.max(0, Math.round((num(d && d.i
 const pagFat = f => Array.isArray(f && f.pagamenti) ? f.pagamenti : (num(f && f.incassato) && !rateDi(f) ? [{data: "", importo: num(f.incassato), metodo: "", nota: "Già incassato"}] : []);
 const incFat = f => Math.round(pagFat(f).reduce((s, p) => s + num(p.importo), 0) * 100) / 100;
 function formAcconto(d, col = "contabilita"){
-  const ven = col === "fatture", tot = ven ? fatTot(d) : num(d.importo), gia = ven ? incFat(d) : pagatoAcq(d), res = ven ? (d.pagata ? 0 : Math.max(0, Math.round((tot - gia) * 100) / 100)) : residuoAcq(d);
+  const ven = col === "fatture", tot = ven ? fatTot(d) : num(d.importo), gia = ven ? incFat(d) : pagatoAcq(d), res = ven ? (d.pagata ? 0 : Math.max(0, r2c(tot - gia - stornatoDi(d)))) : residuoAcq(d), nc = ven ? stornatoDi(d) : 0;
   openForm({title: ven ? `💶 Acconto ricevuto · ${nomeFat(d)} fatt. ${d.numero || ""}` : `💶 Acconto · ${d.fornitore || "Fornitore"} fatt. ${d.numero || ""}`, values: {data: today(), importo: "", metodo: d.metodo && d.metodo !== "RiBa" ? d.metodo : "Bonifico", nota: "", nuovaScad: d.scadenza || ""},
-    intro: `<p class="m">Totale fattura <b>${eur(tot)}</b>${gia ? ` · già ${ven ? "incassato" : "pagato"} <b>${eur(gia)}</b>` : ""} · ${ven ? "da incassare" : "da pagare"} <b>${eur(res)}</b></p>`,
+    intro: `<p class="m">Totale fattura <b>${eur(tot)}</b>${gia ? ` · già ${ven ? "incassato" : "pagato"} <b>${eur(gia)}</b>` : ""}${nc ? ` · nota di credito <b>${eur(-nc)}</b>` : ""} · ${ven ? "da incassare" : "da pagare"} <b>${eur(res)}</b></p>`,
     fields: [{k:"importo", label: ven ? "Importo ricevuto ora €" : "Importo pagato ora €", type:"number", req:true, half:true, rerender:true}, {k:"data", label: ven ? "Ricevuto il" : "Pagato il", type:"date", req:true, half:true},
       {k:"metodo", label:"Come", type:"select", options: METODI_PAG, half:true}, {k:"nuovaScad", label:"Nuova scadenza per il resto", type:"date", half:true},
       {k:"nota", label:"Nota", ph:"es. accordo telefonico con il fornitore"},
@@ -4779,11 +4864,11 @@ function formAcconto(d, col = "contabilita"){
     saveLabel: "Registra acconto",
     onSave: async v => { const imp = Math.round(num(v.importo) * 100) / 100; if (imp <= 0) { toast("Scrivi l'importo", 3000); throw new Error("imp"); }
       const pagamenti = [...(ven ? pagFat(d) : (Array.isArray(d.pagamenti) ? d.pagamenti : [])), {data: v.data || today(), importo: imp, metodo: v.metodo || "", nota: v.nota || ""}];
-      const somma = Math.round(pagamenti.reduce((s, p) => s + num(p.importo), 0) * 100) / 100, saldata = somma >= tot - 0.005;
+      const somma = Math.round(pagamenti.reduce((s, p) => s + num(p.importo), 0) * 100) / 100, saldata = somma >= tot - nc - 0.005;
       const scad = !saldata && v.nuovaScad ? {scadenza: v.nuovaScad, ...(d.scadenzaOriginale || !d.scadenza || d.scadenza === v.nuovaScad ? {} : {scadenzaOriginale: d.scadenza})} : {};
       if (ven) await patch("fatture", d.id, {pagamenti, incassato: somma, pagata: saldata, dataPagamento: saldata ? (v.data || today()) : "", ...scad});
       else await patch("contabilita", d.id, {pagamenti, pagata: saldata, pagataIl: saldata ? (v.data || today()) : "", ...scad});
-      toast(saldata ? "✅ Fattura saldata" : `💶 Acconto registrato: restano ${eur(Math.round((tot - somma) * 100) / 100)}`, 3500); render(); }
+      toast(saldata ? "✅ Fattura saldata" : `💶 Acconto registrato: restano ${eur(r2c(tot - nc - somma))}`, 3500); render(); }
   });
 }
 const METODI_PAG = ["Bonifico", "RiBa", "Contanti", "POS / carta", "Assegno", "Addebito in conto (SDD)", "F24"];
@@ -4827,7 +4912,7 @@ const termTxt = x => [x.termini, x.metodo].filter(Boolean).join(" · ");
 // voci dello scadenziario: {dir: "in"|"out", col, id, scad, chi, doc, carico, importo, metodo, termini, fatto, fattoIl}
 function vociScad(){
   const v = [];
-  (S.fatture || []).filter(f => f.tipo !== "Nota di credito" && !f.stornata).forEach(f => rateDi(f) ? f.rate.forEach((x, i) => v.push({dir: "in", col: "fatture", id: f.id + "#" + i, docId: f.id, scad: x.scadenza || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—") + ` · rata ${i + 1}/${f.rate.length}`, carico: f.carico || "", importo: num(x.importo), metodo: f.metodo || "", termini: f.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || ""})) : v.push({dir: "in", col: "fatture", id: f.id, scad: f.scadenza || f.data || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—") + (num(f.incassato) && !f.pagata ? ` · tot. ${eur(fatTot(f))}, acconti ${eur(num(f.incassato))}` : ""), carico: f.carico || "", importo: f.pagata ? fatTot(f) : residuo(f), acconto: true, metodo: f.metodo || "", termini: f.termini || "", fatto: !!f.pagata, fattoIl: f.dataPagamento || ""}));
+  (S.fatture || []).filter(f => !isNC(f) && !isStorn(f) && (f.pagata || daIncassare(f))).forEach(f => rateDi(f) ? rateNette(f).forEach((x, i) => !x.pagata && num(x.importo) && x.netto <= 0.005 ? 0 : v.push({dir: "in", col: "fatture", id: f.id + "#" + i, docId: f.id, scad: x.scadenza || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—") + ` · rata ${i + 1}/${f.rate.length}${!x.pagata && x.netto < num(x.importo) - 0.005 ? ` · tolta nota di credito ${eur(x.netto - num(x.importo))}` : ""}`, carico: f.carico || "", importo: x.netto, metodo: f.metodo || "", termini: f.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || ""})) : v.push({dir: "in", col: "fatture", id: f.id, scad: f.scadenza || f.data || "", chi: nomeFat(f), doc: "Fatt. " + (f.numero || "—") + (!f.pagata && (num(f.incassato) || stornatoDi(f)) ? ` · tot. ${eur(fatTot(f))}${num(f.incassato) ? `, acconti ${eur(num(f.incassato))}` : ""}${stornatoDi(f) ? `, nota di credito ${eur(-stornatoDi(f))}` : ""}` : ""), carico: f.carico || "", importo: f.pagata ? (stornatoDi(f) ? ricevutoDi(f) : fatTot(f)) : residuo(f), acconto: true, metodo: f.metodo || "", termini: f.termini || "", fatto: !!f.pagata, fattoIl: f.dataPagamento || ""}));
   (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore").forEach(d => { const r = rateDi(d);
     if (r) r.forEach((x, i) => v.push({dir: "out", col: "contabilita", id: d.id + "#" + i, docId: d.id, scad: x.scadenza || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—") + ` · rata ${i + 1}/${r.length}`, carico: d.carico || "", importo: num(x.importo), metodo: d.metodo || "", termini: d.termini || "", fatto: !!x.pagata, fattoIl: x.pagataIl || "", conf: !!x.confermata, confIl: x.confermataIl || ""}));
     else v.push({dir: "out", col: "contabilita", id: d.id, scad: d.scadenza || d.data || "", chi: d.fornitore || "Fornitore", doc: "Fatt. " + (d.numero || "—") + (pagatoAcq(d) && !d.pagata ? ` · tot. ${eur(num(d.importo))}, acconti ${eur(pagatoAcq(d))}` : ""), carico: d.carico || "", importo: d.pagata ? num(d.importo) : residuoAcq(d), acconto: !rateDi(d), metodo: d.metodo || "", termini: d.termini || "", fatto: !!d.pagata, fattoIl: d.pagataIl || "", conf: !!d.ribaConfermata, confIl: d.ribaConfermataIl || ""}); });
@@ -4893,16 +4978,20 @@ function allegaFileFattura(fid){
     } catch(e) { clearToasts(); toast("Caricamento non riuscito, riprova", 4000); } };
   inp.click();
 }
+document.addEventListener("click", e => { const el = e.target.closest("[data-ncda]"); if (!el || e.target.closest(".ov")) return; e.preventDefault(); e.stopPropagation(); formNota({ncFatturaId: el.dataset.ncda}); }, true);
 document.addEventListener("click", e => { const el = e.target.closest("[data-fatfile]"); if (!el || e.target.closest(".ov") || !puoContab()) return; allegaFileFattura(el.dataset.fatfile); });
 async function segnaFattoScad(col, id){
   if (id.includes("#")) { const [did, i] = id.split("#"), d = byId(col, did); if (!d || !rateDi(d)) return;
     const rate = d.rate.map((r, k) => k === +i ? {...r, pagata: true, pagataIl: today()} : r), aperta = rate.find(r => !r.pagata);
+    if (col === "fatture" && stornatoDi(d)) { const l = rateNette(d); rate[+i].incassato = l[+i].netto; const ap = rate.find((q, k) => !q.pagata && l[k].netto > 0.005);
+      await patch(col, did, {rate, pagata: !ap, incassato: r2c(rate.reduce((a, q) => a + (q.pagata ? num(q.incassato ?? q.importo) : 0), 0)), scadenza: ap ? ap.scadenza : d.scadenza, ...(ap ? {} : {dataPagamento: today()})});
+      toast(`⬇ Rata ${+i + 1} di ${rate.length} incassata` + (ap ? "" : ": fattura saldata")); return; }
     if (col === "fatture") { await patch(col, did, {rate, pagata: !aperta, incassato: Math.round(rate.filter(r => r.pagata).reduce((a, r) => a + num(r.importo), 0) * 100) / 100, scadenza: aperta ? aperta.scadenza : d.scadenza, ...(aperta ? {} : {dataPagamento: today()})});
       toast(`⬇ Rata ${+i + 1} di ${rate.length} incassata` + (aperta ? "" : ": fattura saldata")); return; }
     await patch(col, did, {rate, pagata: !aperta, pagataIl: aperta ? (d.pagataIl || "") : today(), scadenza: aperta ? aperta.scadenza : d.scadenza});
     toast(`⬆ Rata ${+i + 1} di ${rate.length} pagata` + (aperta ? "" : ": fattura saldata")); return; }
   const x = byId(col, id); if (!x) return;
-  const p = col === "fatture" ? {pagata: true, dataPagamento: today(), ...(num(x.incassato) ? {pagamenti: [...pagFat(x), {data: today(), importo: Math.round(residuo(x) * 100) / 100, metodo: x.metodo || "", nota: "Saldo"}], incassato: Math.round(fatTot(x) * 100) / 100} : {})} : {pagata: true, pagataIl: today(), ...(pagatoAcq(x) ? {pagamenti: [...x.pagamenti, {data: today(), importo: residuoAcq(x), metodo: x.metodo || "", nota: "Saldo"}]} : {})};
+  const p = col === "fatture" ? pagaFat(x) : {pagata: true, pagataIl: today(), ...(pagatoAcq(x) ? {pagamenti: [...x.pagamenti, {data: today(), importo: residuoAcq(x), metodo: x.metodo || "", nota: "Saldo"}]} : {})};
   await patch(col, id, p); toast(col === "fatture" ? "⬇ Incasso registrato" : "⬆ Pagamento registrato");
 }
 async function confermaRiba(col, id, si){
@@ -4942,11 +5031,12 @@ const TAB_COL = {
   vendite: [
     {k:"numero", l:"N. fatt.", w:80, ed:"text", s: f => { const m = String(f.numero || "").match(/(\d+)\D*(\d{4})?/); return (m && m[2] ? +m[2] : +String(f.data || "0").slice(0, 4)) * 1e6 + (m ? +m[1] : 0); }}, {k:"data", l:"Data", w:112, ed:"date"},
     {k:"clienteNome", l:"Cliente", w:190, v: f => nomeFat(f), apriBtn: true, dl: "dl-clienti"}, {k:"descrizione", l:"Descrizione", w:180, ed:"text"},
-    {k:"tipo", l:"Tipo", w:110, v: f => f.tipo === "Nota di credito" ? "Nota di credito" : f.stornata ? "Stornata" : "Fattura"},
+    {k:"tipo", l:"Tipo", w:110, v: f => isNC(f) ? "Nota di credito" : isStorn(f) ? "Stornata" : "Fattura"},
     {k:"imponibile", l:"Imponibile", w:105, ed:"num", m:true, tot:true}, {k:"iva", l:"IVA %", w:62, v: f => num(f.iva ?? 22), n:true},
     {k:"ivaE", l:"IVA €", w:90, v: f => fatTot(f) - num(f.imponibile), m:true, tot:true}, {k:"totale", l:"Totale", w:105, v: fatTot, m:true, tot:true},
     {k:"termini", l:"Termini", w:120, ed:"sel", opt: TERMINI}, {k:"scadenza", l:"Scadenza", w:112, ed:"date"}, {k:"rate", l:"Rate", w:100, v: f => rateDi(f) ? `${f.rate.filter(r => r.pagata).length}/${f.rate.length} incassate` : ""}, {k:"metodo", l:"Pagamento", w:120, ed:"sel", opt: METODI_PAG},
     {k:"incassatoT", l:"Acconti incassati", w:115, v: f => f.tipo === "Nota di credito" || rateDi(f) ? 0 : (f.pagata ? 0 : num(f.incassato)), m:true, tot:true},
+    {k:"notaCr", l:"Note di credito", w:115, v: f => isNC(f) ? 0 : -stornatoDi(f), m:true, tot:true}, {k:"compensa", l:"Compensata con", w:120, v: f => isNC(f) ? (f.ncFatturaId && byId("fatture", f.ncFatturaId) ? "fatt. " + (byId("fatture", f.ncFatturaId).numero || "—") : "") : ncDi(f).map(x => "nota " + (x.numero || "—")).join(", ")},
     {k:"pagata", l:"Pagata", w:64, ed:"chk"}, {k:"dataPagamento", l:"Pagata il", w:112, ed:"date"},
     {k:"allegato", l:"Fattura PDF", w:120, fileBtn: true, v: f => f.file && f.file.url ? "sì" : ""},
     {k:"residuo", l:"Da incassare", w:105, v: f => daIncassare(f) ? residuo(f) : 0, m:true, tot:true}],
@@ -4991,7 +5081,7 @@ function vContabTabella(){
   const per = P.mese ? MESI_LUNGHI[+P.mese - 1] + " " + P.anno : "tutto il " + P.anno;
   return `${P.html}
   <div class="row wrap" style="gap:8px;margin-bottom:8px"><div class="seg" style="margin:0;flex:1;min-width:240px">${[["vendite", "🟢 Vendite"], ["acquisti", "🔴 Acquisti"], ["spese", "🟠 Altre spese"]].map(([k, lb]) => `<button class="${quale === k ? "on" : ""}" data-ttab="${k}">${lb}</button>`).join("")}</div>
-  <button class="btn" data-tnew="${quale}">+ Nuova riga</button><button class="btn pri" data-txls>⬇ Scarica Excel</button></div>
+  <button class="btn" data-tnew="${quale}">+ Nuova riga</button>${quale === "vendite" ? `<button class="btn" data-tnew="nota">↩ Nota di credito</button>` : ""}<button class="btn pri" data-txls>⬇ Scarica Excel</button></div>
   <input class="search" placeholder="Cerca in tutte le colonne…" value="${esc(ui.q)}" data-q>
   ${cols.some(c => c.dl === "dl-clienti") ? `<datalist id="dl-clienti">${[...new Set((S.clienti || []).map(c => c.nome).filter(Boolean))].sort().map(n => `<option value="${esc(n)}">`).join("")}</datalist>` : ""}
   <div class="xls-wrap"><table class="xls"><thead><tr>${cols.map(c => `<th data-tsort="${c.k}" style="width:${c.w}px" class="${c.m || c.n ? "num" : ""}">${esc(c.l)}${o.k === c.k ? (o.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
@@ -5006,11 +5096,13 @@ async function salvaCella(el){
     if (v === nomeFat(x)) return; const c = cliDaNome(v), p = c ? {clienteId: c.id, clienteNome: ""} : {clienteNome: v};
     try { await patch(col, id, p); el.classList.add("salvata"); setTimeout(() => el.classList.remove("salvata"), 900); } catch(e) {} return; }
   if (String(v) === String(x[k] ?? (t === "chk" ? false : t === "num" ? 0 : ""))) return;
+  if (k === "imponibile" && col === "fatture" && isNC(x)) v = -Math.abs(v);
   const p = {[k]: v};
   if (k === "termini" && v) { const s2 = scadDaTermini(x.data, v); if (s2) p.scadenza = s2; }
   if (k === "data" && x.termini && x.termini !== "Altro") { const s2 = scadDaTermini(v, x.termini); if (s2) p.scadenza = s2; }
   if (k === "pagata" && rateDi(x)) p.rate = x.rate.map(q => ({...q, pagata: !!v, pagataIl: v ? (q.pagataIl || today()) : ""}));
-  if (k === "pagata" && v) { const dk = col === "fatture" ? "dataPagamento" : "pagataIl"; if (!x[dk]) p[dk] = today(); }
+  if (k === "pagata" && v && col === "fatture" && !isNC(x) && stornatoDi(x)) Object.assign(p, pagaFat(x));
+  else if (k === "pagata" && v) { const dk = col === "fatture" ? "dataPagamento" : "pagataIl"; if (!x[dk]) p[dk] = today(); }
   if (k === "pagata" && !v) { p[col === "fatture" ? "dataPagamento" : "pagataIl"] = ""; }
   try { await patch(col, id, p); el.classList.add("salvata"); setTimeout(() => el.classList.remove("salvata"), 900); } catch(e) {}
 }
@@ -5047,7 +5139,7 @@ document.addEventListener("click", e => {
   const el = e.target.closest("[data-ttab],[data-tsort],[data-tnew],[data-txls],[data-topen]"); if (!el || !puoContab()) return; const d = el.dataset;
   if (d.ttab) { ui.tabV = d.ttab; ui.q = ""; return render(); }
   if (d.tsort) { const q = ui.tabV || "vendite", o = ui.tabOrd && ui.tabOrd.q === q ? ui.tabOrd : {k: q === "spese" ? "data" : "carico", dir: -1}; ui.tabOrd = {q, k: d.tsort, dir: o.k === d.tsort ? -o.dir : 1}; return render(); }
-  if (d.tnew) return d.tnew === "vendite" ? formFattura({data: today()}) : d.tnew === "spese" ? formSpesa() : formContab({tipo: "Fattura fornitore"});
+  if (d.tnew) return d.tnew === "nota" ? formNota() : d.tnew === "vendite" ? formFattura({data: today()}) : d.tnew === "spese" ? formSpesa() : formContab({tipo: "Fattura fornitore"});
   if (d.txls !== undefined) return scaricaExcelContab();
   if (d.topen) { const [col, id] = d.topen.split("|"), x = byId(col, id); if (x) return col === "fatture" ? formFattura(x) : col === "spese" ? formSpesa(x) : formContab(x); }
 });
@@ -5056,8 +5148,8 @@ const fatDiPrev = p => (S.fatture || []).filter(f => f.preventivoId === p.id);
 function statoPrevFat(p){
   const t = prevTot(p), l = fatDiPrev(p), fatt = l.reduce((s, f) => s + num(f.imponibile), 0), fattTot = l.reduce((s, f) => s + fatTot(f), 0);
   // incassato riportato senza IVA, come il resto della scheda
-  const inc = l.filter(f => f.tipo !== "Nota di credito" && !f.stornata).reduce((s, f) => s + (f.pagata ? num(f.imponibile) : fatTot(f) ? num(f.incassato) * num(f.imponibile) / fatTot(f) : 0), 0);
-  const fattValido = l.filter(f => f.tipo !== "Nota di credito" && !f.stornata).reduce((s, f) => s + num(f.imponibile), 0);
+  const inc = l.filter(f => !isNC(f) && !isStorn(f)).reduce((s, f) => s + (f.pagata ? impNetto(f) : fatTot(f) ? num(f.incassato) * num(f.imponibile) / fatTot(f) : 0), 0);
+  const fattValido = l.filter(f => !isNC(f) && !isStorn(f)).reduce((s, f) => s + impNetto(f), 0);
   return {t, l, fatt, fattTot, inc, daFatt: Math.max(0, t.imp - fatt), daInc: Math.max(0, fattValido - inc), perc: t.imp ? Math.min(1, fatt / t.imp) : 0};
 }
 const tipoFat = f => f.tipo === "Nota di credito" ? "Nota di credito" : /saldo/i.test(f.descrizione || "") ? "Saldo" : /acconto|anticipo|avanzamento|sal\b/i.test(f.descrizione || "") ? "Acconto" : "Fattura";
@@ -5086,7 +5178,7 @@ function vContabPrev(){
     <div class="m">${esc(fd(p.data))}${p.oggetto ? " · " + esc(p.oggetto) : ""}</div>
     <div class="row wrap" style="gap:14px;margin:8px 0 4px"><div><div class="m">Preventivo</div><b class="money">${eur(x.t.imp)}</b></div><div><div class="m">Fatturato</div><b class="money">${eur(x.fatt)}</b></div><div><div class="m">Da fatturare</div><b class="money" style="color:${x.daFatt > 0.5 ? "var(--warn)" : "var(--ok)"}">${eur(x.daFatt)}</b></div><div><div class="m">Incassato</div><b class="money" style="color:var(--ok)">${eur(x.inc)}</b></div></div>
     <div style="height:8px;border-radius:6px;background:var(--line)"><div style="height:8px;border-radius:6px;width:${Math.round(100 * x.perc)}%;background:var(--menta,#1fae7a)"></div></div>
-    ${x.l.length ? `<div style="margin-top:8px">${x.l.sort((a, b) => (a.data || "").localeCompare(b.data || "")).map(f => `<div class="row" style="gap:6px;padding:5px 0;border-top:1px solid var(--line)"><span class="chip">${tipoFat(f)}</span><span class="tap" data-fat="${f.id}" style="flex:1;cursor:pointer;min-width:0;font-size:14px">N. ${esc(f.numero)}<br><span class="m">${esc(fd(f.data))}</span></span><b class="money">${eur(num(f.imponibile))}</b><span class="chip ${f.tipo === "Nota di credito" || f.stornata ? "" : f.pagata ? "ok" : "warn"}">${f.tipo === "Nota di credito" ? "—" : f.stornata ? "stornata" : f.pagata ? "incassata" : num(f.incassato) ? "in parte" : "da incassare"}</span>${f.file && f.file.url ? `<a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎</a>` : ""}<button class="btn sm" data-prevscol="${f.id}" title="Scollega">✕</button></div>`).join("")}</div>` : `<p class="m" style="margin:8px 0 0">Nessuna fattura collegata.</p>`}
+    ${x.l.length ? `<div style="margin-top:8px">${x.l.sort((a, b) => (a.data || "").localeCompare(b.data || "")).map(f => `<div class="row" style="gap:6px;padding:5px 0;border-top:1px solid var(--line)"><span class="chip">${tipoFat(f)}</span><span class="tap" data-fat="${f.id}" style="flex:1;cursor:pointer;min-width:0;font-size:14px">N. ${esc(f.numero)}<br><span class="m">${esc(fd(f.data))}</span></span><b class="money">${eur(num(f.imponibile))}</b><span class="chip ${isNC(f) || isStorn(f) ? "" : f.pagata ? "ok" : "warn"}">${isNC(f) ? "—" : isStorn(f) ? "stornata" : f.pagata ? "incassata" : num(f.incassato) ? "in parte" : "da incassare"}</span>${f.file && f.file.url ? `<a class="btn sm" style="text-decoration:none" href="${esc(f.file.url)}" target="_blank" rel="noopener">📎</a>` : ""}<button class="btn sm" data-prevscol="${f.id}" title="Scollega">✕</button></div>`).join("")}</div>` : `<p class="m" style="margin:8px 0 0">Nessuna fattura collegata.</p>`}
     <div class="row wrap" style="gap:6px;margin-top:8px">${s === "Accettato" && x.daFatt > 0.5 ? `<button class="btn sm pri" data-prevfat="${p.id}">+ Fattura ${x.l.length ? "di saldo" : "di acconto"}</button>` : ""}<button class="btn sm" data-prevcol="${p.id}">🔗 Collega fattura${n ? ` (${n} possibil${n === 1 ? "e" : "i"})` : ""}</button></div></div>`; };
   return `${P.html}<div class="tiles" style="margin-bottom:10px">
     <div class="tile" style="background:var(--pri-2,#ece7ff)"><div class="l" style="color:#4b2fc9">Preventivi accettati (${acc.length})</div><div class="n money" style="font-size:19px;color:#4b2fc9">${eur(totImp)}</div><div class="m">senza IVA</div></div>
@@ -5196,7 +5288,7 @@ function vContabRiepilogo(){
   const daPag = (S.contabilita || []).filter(d => d.tipo === "Fattura fornitore" && !d.pagata).reduce((s, d) => s + residuoAcq(d), 0);
   const mesi = MESI_IT.map((m, i) => { const mm = anno + "-" + String(i + 1).padStart(2, "0"); return [m, ven.filter(f => f.data.startsWith(mm)).reduce((s, f) => s + num(f.imponibile), 0), acq.filter(d => d.data.startsWith(mm)).reduce((s, d) => s + netAcq(d), 0)]; });
   const conDati = mesi.filter(r => r[1] || r[2]), best = conDati.slice().sort((a, b) => b[1] - a[1])[0], neg = conDati.filter(r => r[1] < r[2]);
-  const nFat = ven.filter(f => f.tipo !== "Nota di credito" && !f.stornata).length, nNc = ven.filter(f => f.tipo === "Nota di credito").length;
+  const nFat = ven.filter(f => !isNC(f) && !isStorn(f)).length, nNc = ven.filter(f => f.tipo === "Nota di credito").length;
   const grp = (l, key, val) => { const m = {}; l.forEach(x => { const k = key(x); m[k] = (m[k] || 0) + val(x); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const cli = grp(ven, f => nomeFat(f), f => num(f.imponibile)), forn = grp(acq, d => nomeBase(d.fornitore), netAcq), cat = grp(acq, catCosto, netAcq);
   const top10 = cli.slice(0, 10).reduce((s, x) => s + x[1], 0), top3f = forn.slice(0, 3).reduce((s, x) => s + x[1], 0);
@@ -6072,8 +6164,8 @@ document.addEventListener("click", async e => {
   if (!el) return; const d = el.dataset;
   if (d.altro !== undefined) { ui.altro = d.altro; ui.q = ""; if (ui.tab !== "altro") ui.tab = "altro"; render(); window.scrollTo(0, 0); return; }
   if (d.marm) { const x = new Date(ui.marM + "-15T12:00:00"); x.setMonth(x.getMonth() + +d.marm); ui.marM = iso(x).slice(0, 7); render(); return; }
-  if (d.pagata) { await patch("fatture", d.pagata, {pagata: true, dataPagamento: today()}); toast("Fattura segnata come pagata"); return; }
-  if (d.sollecitato) { for (const f of S.fatture.filter(f => f.clienteId === d.sollecitato && !f.pagata)) { try { await patch("fatture", f.id, {ultimoSollecito: today(), solleciti: [...(f.solleciti || []), today()]}); } catch(err){} } toast("Sollecito registrato"); return; }
+  if (d.pagata) { await patch("fatture", d.pagata, pagaFat(byId("fatture", d.pagata))); toast("Fattura segnata come pagata"); return; }
+  if (d.sollecitato) { for (const f of S.fatture.filter(f => f.clienteId === d.sollecitato && daIncassare(f))) { try { await patch("fatture", f.id, {ultimoSollecito: today(), solleciti: [...(f.solleciti || []), today()]}); } catch(err){} } toast("Sollecito registrato"); return; }
   if (d.ord === "scorta") return ordiniDaScorta();
   if (d.ord === "nuovo") return formOrdine();
   if (d.ord === "fornitori") return formFornitori();
@@ -6090,6 +6182,7 @@ document.addEventListener("click", async e => {
   if (d.contab === "up") return caricaContab();
   if (d.contab === "upv") return caricaVendite();
   if (d.contab === "newv") return formFattura();
+  if (d.contab === "newnc") return formNota();
   if (d.contab === "newa") return formContab({tipo: "Fattura fornitore"});
   if (d.contab === "pacchetto") return importaPacchetto();
   if (d.consez) { ui.conSez = d.consez; ui.q = ""; return render(); }
@@ -6176,7 +6269,7 @@ document.addEventListener("click", async e => {
     if (!name) { toast("Scrivi il tuo nome"); return; }
     ui.modo = "tecnico"; ui.tecnico = name; ls.set("modo", "tecnico"); ls.set("tecnico", name); return render();
   }
-  if (d.paga) { e.stopPropagation(); await patch("fatture", d.paga, {pagata: true, dataPagamento: today()}); return toast("Fattura segnata come pagata"); }
+  if (d.paga) { e.stopPropagation(); await patch("fatture", d.paga, pagaFat(byId("fatture", d.paga))); return toast("Fattura segnata come pagata"); }
   if (d.mq) { el.disabled = true; const a = byId("magazzino", d.mq); try { await patch("magazzino", a.id, {quantita: Math.max(0, num(a.quantita) + Number(d.d))}); } catch(err){} el.disabled = false; return; }
   if (d.prog) { const i = byId("impianti", d.prog); return formIntervento({clienteId: i.clienteId, impiantoId: i.id, tipo: "Manutenzione", data: i.prossimaManutenzione >= today() ? i.prossimaManutenzione : today(), descrizione: "Manutenzione periodica"}); }
   if (d.start) { el.disabled = true; try { await startJob(byId("interventi", d.start)); } catch(err){} return; }
