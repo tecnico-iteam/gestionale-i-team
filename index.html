@@ -2619,32 +2619,42 @@ function inviaPrevMail(p){
   const c = byId("clienti", p.clienteId) || {}, t = prevTot(p);
   let blob = null; const pronto = prevPdf(p, true).then(b => (blob = b));
   const testo = `Gentile ${c.nome || "Cliente"},\n\ncome d'accordo le inviamo in allegato il preventivo n. ${p.numero}${p.oggetto ? " per " + p.oggetto : ""}, per un totale di ${eur(t.tot)} IVA inclusa.\n\nRestiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti\n${AZIENDA.ragione}\nTel. ${AZIENDA.tel}`;
-  openForm({title: "✉️ Invia il preventivo n. " + p.numero, values: {email: c.email || "", oggetto: `Preventivo n. ${p.numero} - ${AZIENDA.nome}`, testo, salva: true},
+  const listaMail = x => [...new Set(String(x || "").split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(Boolean))];
+  const mailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e);
+  openForm({title: "✉️ Invia il preventivo n. " + p.numero, values: {email: c.email || "", altri: (c.emailAltri || []).join(", "), cc: (c.emailCc || []).join(", "), oggetto: `Preventivo n. ${p.numero} - ${AZIENDA.nome}`, testo, salva: true, ricorda: true},
     fields: [
       {k:"email", label:"Email del cliente", type:"email", req:true, ph:"nome@esempio.it"},
       {k:"salva", label:"Salva questo indirizzo nella scheda del cliente", type:"checkbox", show: v => (v.email || "").trim() && (v.email || "").trim() !== (c.email || "")},
+      {k:"altri", label:"➕ Altri destinatari (quanti vuoi, separati da virgola)", type:"textarea", rows:2, ph:"es. amministrazione@cliente.it, geometra@studio.it"},
+      {k:"cc", label:"In copia (Cc) – facoltativo", ph:"es. ufficio@iteamservice.it"},
+      {k:"ricorda", label:"Ricorda questi destinatari in più per i prossimi preventivi di questo cliente", type:"checkbox", show: v => !!c.id && (listaMail(v.altri).join() !== (c.emailAltri || []).join() || listaMail(v.cc).join() !== (c.emailCc || []).join())},
       {k:"oggetto", label:"Oggetto"},
       {k:"testo", label:"Messaggio", type:"textarea", rows:8},
-      {k:"nota", type:"info", html: () => `<span class="m">Il PDF del preventivo viene allegato da solo. Sul telefono o sul computer si apre «Condividi»: scegli <b>Mail</b> (o Outlook) e incolla l'indirizzo, che è già copiato.</span>`}
+      {k:"nota", type:"info", html: () => `<span class="m">Il PDF del preventivo viene allegato da solo. Sul telefono o sul computer si apre «Condividi»: scegli <b>Mail</b> (o Outlook) e incolla gli indirizzi nel campo «A:», sono già copiati tutti.</span>`}
     ],
     saveLabel: "✉️ Invia",
     onSave: async v => {
-      const to = (v.email || "").trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast("Controlla l'indirizzo email", 3000); throw new Error("email"); }
+      const to = (v.email || "").trim().toLowerCase(); if (!mailOk(to)) { toast("Controlla l'indirizzo email del cliente", 3000); throw new Error("email"); }
+      const altri = listaMail(v.altri).filter(e => e !== to), cc = listaMail(v.cc).filter(e => e !== to && !altri.includes(e));
+      const sbagliati = [...altri, ...cc].filter(e => !mailOk(e)); if (sbagliati.length) { toast("Controlla questi indirizzi: " + sbagliati.join(", "), 4500); throw new Error("email"); }
+      const tutti = [to, ...altri];
       if (!blob) await pronto; if (!blob) throw new Error("pdf");
       const file = new File([blob], nomePdfPrev(p), {type: "application/pdf"});
       let fatto = false;
       if (navigator.canShare && navigator.canShare({files: [file]})) {
-        try { navigator.clipboard && navigator.clipboard.writeText(to).catch(() => {}); } catch(err){}
+        try { navigator.clipboard && navigator.clipboard.writeText(tutti.join(", ")).catch(() => {}); } catch(err){}
         try { await navigator.share({files: [file], title: v.oggetto, text: v.testo}); fatto = true; }
         catch(err) { if (err && err.name === "AbortError") { toast("Invio annullato", 2500); throw err; } }
       }
       if (!fatto) {
         try { const dl = await claude.use("downloads"); await dl.save({filename: file.name, data: blob}); } catch(err){}
-        location.href = mailLink(to, v.oggetto, v.testo + "\n\n(in allegato: " + file.name + ")");
+        location.href = mailLinkPiu(tutti, cc, v.oggetto, v.testo + "\n\n(in allegato: " + file.name + ")");
         toast("Si apre la mail già scritta: allega il PDF appena scaricato (" + file.name + ")", 7000);
       }
-      if (v.salva && c.id && to !== (c.email || "")) { try { await patch("clienti", c.id, {email: to}); } catch(err){} }
-      const agg = {inviatoA: to, inviatoIl: new Date().toISOString(), ...(p.stato === "Bozza" || !p.stato ? {stato: "Inviato"} : {})};
+      const pc = {}; if (v.salva && c.id && to !== (c.email || "")) pc.email = to;
+      if (v.ricorda && c.id) { pc.emailAltri = altri; pc.emailCc = cc; }
+      if (Object.keys(pc).length) { try { await patch("clienti", c.id, pc); } catch(err){} }
+      const agg = {inviatoA: tutti.join(", "), inviatoCc: cc.join(", "), inviatoIl: new Date().toISOString(), ...(p.stato === "Bozza" || !p.stato ? {stato: "Inviato"} : {})};
       try { await patch("preventivi", p.id, agg); } catch(err){}
       document.querySelectorAll(".ov").forEach(o => o.remove()); setTimeout(() => detPreventivo({...(byId("preventivi", p.id) || p), ...agg}), 100);
     }
@@ -2665,7 +2675,7 @@ function detPreventivo(p){
     ${p.testoOriginale ? `<details style="margin-top:8px"><summary class="m" style="cursor:pointer">📄 Testo del preventivo originale</summary><div class="card" style="white-space:pre-line;font-size:13px;max-height:340px;overflow:auto;margin-top:6px">${esc(p.testoOriginale)}</div></details>` : ""}
     ${ui.modo === "ufficio" ? (() => { const m = marginePrev(p); return m.note ? `<div class="info" style="margin-top:8px">📈 Margine stimato (solo ufficio): ${margChip(m.margine, m.imp)} · costo ${eur(m.costo)} su ${m.note} voci di ${m.tot}</div>` : ""; })() : ""}
     ${p.firmaCliente ? `<p class="m" style="margin:6px 0 2px">Accettato e firmato da ${esc(p.firmatoDa || "cliente")} il ${esc(fdt(p.firmatoIl))}</p><img src="${esc(p.firmaCliente)}" style="max-width:220px;border:1px solid var(--line);border-radius:8px;background:#fff">` : ""}
-    ${p.inviatoIl ? `<p class="m" style="margin:6px 0 0">✉️ Inviato per email a ${esc(p.inviatoA || "")} il ${esc(fdt(p.inviatoIl))}</p>` : ""}
+    ${p.inviatoIl ? `<p class="m" style="margin:6px 0 0">✉️ Inviato per email a ${esc(p.inviatoA || "")}${p.inviatoCc ? ` (in copia ${esc(p.inviatoCc)})` : ""} il ${esc(fdt(p.inviatoIl))}</p>` : ""}
     <div class="acts"><button class="btn" data-a="edit">Modifica</button><button class="btn" data-a="ant">👁 Anteprima PDF</button><button class="btn" data-a="pdf">📄 Scarica PDF</button><button class="btn pri" data-a="mail">✉️ Invia per email</button><button class="btn" data-a="copy">Copia testo</button>${(p.righe || []).some(r => r.img) ? `<button class="btn" data-a="show">🖼 Mostra prodotti</button>` : ""}${waBtn(c?.telefono, `Buongiorno ${c?.nome || ""}, le inviamo il preventivo n. ${p.numero}${p.oggetto ? " per " + p.oggetto : ""}: totale ${eur(t.tot)} IVA inclusa. Le mando il PDF qui di seguito. ${AZIENDA.nome}`)}<span class="sp"></span>
     ${p.stato !== "Accettato" ? `<button class="btn" data-a="firma">✍️ Firma cliente</button><button class="btn ok" data-a="acc">Accettato</button>` : (ui.modo === "ufficio" ? `<button class="btn" data-a="ord">📦 Ordina materiale</button><button class="btn pri" data-a="fat">Crea fattura</button>` : "")}</div>`);
   ov.addEventListener("click", async e => {
@@ -3878,6 +3888,8 @@ const COLS_SOLO_UFFICIO = ["fatture", "ordini", "contratti", "comunicazioni", "l
 const colsPerMe = () => { const r = ruolo(); return COLS.filter(c => !(["tecnico", "preventivatore", "tecnico_preventivatore"].includes(r) && COLS_SOLO_UFFICIO.includes(c)) && !(r === "tecnico" && ["preventivi", "listino"].includes(c))); };
 const fornitoriNoti = () => [...new Set([...(CFG.fornitori || []).map(f => f.nome), ...S.magazzino.map(m => m.fornitore), ...BUNDLES.filter(b => b.costo).map(b => b.marca), ...(S.contabilita || []).map(d => d.fornitore)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
 const fornitoreInfo = n => (CFG.fornitori || []).find(f => sameTec(f.nome, n)) || {nome: n};
+// più destinatari: indirizzi separati da virgola (la virgola non va codificata, alcuni programmi di posta non la capirebbero)
+const mailLinkPiu = (to, cc, subj, body) => `mailto:${to.map(encodeURIComponent).join(",")}?${cc && cc.length ? "cc=" + cc.map(encodeURIComponent).join(",") + "&" : ""}subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 const mailLink = (to, subj, body) => `mailto:${encodeURIComponent(to || "")}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 const mailBtn = (to, subj, body, label = "✉️ Email") => `<a class="btn sm" style="text-decoration:none" href="${esc(mailLink(to, subj, body))}">${label}</a>`;
 const giorniDa = s => Math.round((new Date(today() + "T12:00:00") - new Date(s + "T12:00:00")) / 86400000);

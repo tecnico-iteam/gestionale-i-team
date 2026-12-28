@@ -109,6 +109,9 @@ in italiano semplice, senza gergo tecnico.
 - Scheda preventivo (`detPreventivo`): 👁 `anteprimaPrev(p)` (finestra aperta subito, poi blob del PDF) e ✉️ `inviaPrevMail(p)`: email (salvata nel cliente
   se cambia), oggetto, messaggio; PDF già pronto all'apertura; `navigator.share` con il file (indirizzo copiato negli appunti), altrimenti scarica il PDF
   + `mailLink`. Segna `inviatoA`/`inviatoIl` e stato Inviato. Prova `test/prova-prev-mail.js`.
+  Più destinatari: campi `altri` (separati da virgola/;/spazio) e `cc`, `listaMail()`/`mailOk()`, indirizzo sbagliato blocca; tutti copiati negli appunti per «Condividi»,
+  altrimenti `mailLinkPiu(to[], cc[], …)`; con la spunta `ricorda` salvati nel cliente (`clienti.emailAltri`/`emailCc`, riproposti la volta dopo);
+  `inviatoA` = elenco, `inviatoCc`. Prova `test/prova-prev-mail-piu.js`.
 - Colore dei tecnici: `tecColor(n)` usa `CFG.tecnici[i].colore` (scelto in `formTecnico`: campo color + tavolozza `TEC_SCELTA`, pulsanti `data-colsw`,
   avviso se già usato), altrimenti `TEC_COL` in ordine. In ufficio la legenda del calendario (`data-tecol`) apre il tecnico. Prova `test/prova-colore-tecnico.js`.
 - 🇮🇹 Festività: `festa(d)` (fisse in `FESTE_FISSE` + Pasqua/Pasquetta da `pasquaDi(y)`), `domenica(d)`, `weekend(d)` (sabato e domenica ambrati, classe `we`): vista Mese (classi `festa`/`dom`/`we`, `.fest-lb`),
