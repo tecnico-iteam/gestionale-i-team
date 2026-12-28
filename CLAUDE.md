@@ -188,7 +188,9 @@ in italiano semplice, senza gergo tecnico.
   Prova `test/prova-note-credito.js`.
 - 🛠️ Manutenzioni (tab Gestione `manut`, `vManut()`, pulsante anche nel Calendario, ufficio): il titolare vuole SOLO cliente, data e ore. NESSUNA collezione nuova: sono gli `interventi` di
   tipo Manutenzione, quindi già in calendario. `formManut()` (cliente anche nuovo) salva `orePreviste`, tecnico vuoto e `promemoria: false`; celle `data-mancell` id|campo (data, orePreviste).
-  `orePreviste` si vede in `intCard`, `detIntervento` e nel modulo `formIntervento`. Prova `test/prova-manutenzioni.js`.
+  `orePreviste` si vede in `intCard`, `detIntervento` e nel modulo `formIntervento`. Colonna Note = `descrizione`. Prova `test/prova-manutenzioni.js`.
+  Caricate anche da Claude: pacchetto cifrato con `manutenzioni: [{id, nome, piva, data, ore, descrizione}]` → `scripts/carica-manutenzioni.js` (`prova: true` = solo controllo;
+  id fisso, niente doppioni, non crea clienti). Prova `test/prova-carica-manutenzioni.js`.
 - Regole: `.github/workflows/regole.yml` → `scripts/regole.js` le pubblica da solo quando cambiano (se fallisce, vanno incollate a mano).
 
 ## Dati (Firestore)
