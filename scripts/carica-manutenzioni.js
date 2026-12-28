@@ -27,7 +27,7 @@ async function caricaManutenzioni({db, voci, prova = false, log = console.log, o
   }
   log("Manutenzioni: " + JSON.stringify(st)); return st;
 }
-// Mette in calendario manutenzioni già caricate: `calendario: [{id, data, ora, tecnico (parola del nome), nota?}]`. Tocca solo quelle ancora Programmate, senza rapportino
+// Mette in calendario manutenzioni già caricate: `calendario: [{id, data, ora, tecnico (parola del nome), nota?, descrizione?, forza?}]` (descrizione = testo nuovo; forza = anche se già modificata a mano). Tocca solo quelle ancora Programmate, senza rapportino
 // e non modificate a mano. Segna `avvisi/{id}` come già avvisato: niente raffica di "Nuovo appuntamento" al tecnico (il promemoria del giorno parte lo stesso).
 async function calendarizza({db, voci, prova = false, log = console.log, ora = new Date()}){
   const cfg = await db.collection("config").doc("impostazioni").get(), tec = ((cfg.exists && cfg.data().tecnici) || []).map(t => t.nome).filter(Boolean);
@@ -36,10 +36,10 @@ async function calendarizza({db, voci, prova = false, log = console.log, ora = n
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data || "") || !/^\d{2}:\d{2}$/.test(v.ora || "")) { st.datiErrati.push(v.id); continue; }
     const t = tec.filter(n => n.toLowerCase().split(/\s+/).includes(String(v.tecnico || "").toLowerCase())); if (t.length !== 1) { st.tecnicoNonTrovato.push(v.id); continue; }
     const ref = db.collection("interventi").doc(v.id), d = await ref.get(), x = d.exists ? d.data() : null; if (!x) { st.mancanti.push(v.id); continue; }
-    if (x.data === v.data && x.ora === v.ora && x.tecnico === t[0]) { st.giaCosi++; continue; }
-    if (x.tipo !== "Manutenzione" || x.stato !== "Programmato" || x.rapportino || x.modificatoDa !== "Claude" || x.tecnico) { st.modificateAMano.push(v.id); continue; }
+    if (x.data === v.data && x.ora === v.ora && x.tecnico === t[0] && (!v.descrizione || v.descrizione === x.descrizione)) { st.giaCosi++; continue; }
+    if (x.tipo !== "Manutenzione" || x.stato !== "Programmato" || x.rapportino || (!v.forza && (x.modificatoDa !== "Claude" || (x.tecnico && x.tecnico !== t[0])))) { st.modificateAMano.push(v.id); continue; }
     st.spostate++; if (prova) continue;
-    const il = ora.toISOString(), p = {data: v.data, ora: v.ora, tecnico: t[0], dataPrima: x.data, aggiornato: il, ...(v.nota ? {descrizione: v.nota + ". " + (x.descrizione || "")} : {})};
+    const il = ora.toISOString(), p = {data: v.data, ora: v.ora, tecnico: t[0], dataPrima: x.data, aggiornato: il, modificatoDa: "Claude", ...(v.descrizione ? {descrizione: v.descrizione} : v.nota ? {descrizione: v.nota + ". " + (x.descrizione || "")} : {})};
     await db.collection("avvisi").doc(v.id).set({sig: [t[0].trim().toLowerCase(), v.data, v.ora].join("|"), tecnico: t[0].trim().toLowerCase(), aggiornato: il}, {merge: true});
     await ref.set(p, {merge: true});
     await db.collection("registro").add({col: "interventi", docId: v.id, azione: "modifica", titolo: "Manutenzione", campi: Object.keys(p), chi: "Claude (calendario manutenzioni)", il});
