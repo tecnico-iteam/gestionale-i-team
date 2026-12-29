@@ -133,6 +133,11 @@ in italiano semplice, senza gergo tecnico.
   Caricati anche da Claude: pacchetto cifrato con `manuali: {aes, voci: [{id, file, titolo, categoria, marca, nomeFile}]}` + PDF cifrati in `importa/manuali/*.enc`
   (iv 12 + tag 16 + dati, AES-GCM), su un ramo provvisorio avviato con `gh workflow run importa.yml --ref <ramo>` (poi cancellare il ramo);
   `caricaManuali()` in importa-sicuro.js, id fisso `man-…`, niente doppioni. Prova `test/prova-importa-manuali.js`.
+- 🧾 Scadenze dell'azienda (tab Gestione `scadaz`, `vScadAzienda()`, solo `uffVero()`, regole `ufficio()`, caricata con fgasOps/mezzi): regole fisse `SCAD_BASE`
+  (F24 dipendenti, IVA mensile o trimestrale, LIPE, bollo, INAIL, CU, tassa libri sociali, INPS artigiani socio, bilancio, IRES/IRAP, diritto camerale, Redditi/770, tredicesime)
+  + voci a mano `scadenzeAzienda/{id}` tipo "voce" {titolo, cat, giorno|"fine", mesi[], importo, attiva} (`formScadVoce`); doc "base-<id>" {off, importo, note} (`formScadBase`),
+  "impostazioni" {iva}, "fatto-<chiave>" (pulsante `data-azok`, NON data-scadok che è dello scadenziario). `scadAnno(y)`, date spostate con `lavDopo()` (weekend/festivi),
+  agosto al 20; in più bollo/assicurazione/revisione/tagliando dei `mezzi` (`scadenzeMezzo`), verifiche `attrezzature` e patentini (cat "Mezzi e assicurazioni", date non spostate). Nel calendario `scadDi(d)`/`scadChip`, in `giornoPopup` e in `extraOggiUff()` (7 giorni); ⬇ `icsScad(y)` per il telefono. Prova `test/prova-scadenze-azienda.js`.
 - Giorno di oggi contornato di verde (#16a34a): `.cal .d.today`, `.list-date.oggi`, `.sg.oggi` (CSS in fondo allo <style>).
 - Calendario: toccando un giorno (vista Mese) si apre `giornoPopup(g)` con gli appuntamenti; i tocchi dentro passano alla pagina.
 - Trasferimento dal calendario iPhone (solo titolare, `vTrasfCal()` dal Calendario): il titolare incolla il link del

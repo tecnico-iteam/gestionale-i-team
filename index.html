@@ -277,6 +277,11 @@ input[type=color][data-k]{height:46px;padding:4px 6px;cursor:pointer;background:
 .sq-g{display:flex;gap:10px;align-items:center;justify-content:space-between;text-align:left;width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;color:inherit}
 button.sq-g{cursor:pointer}.sq-g.oggi{border:2px solid #16a34a}.sq-g.cambiata{background:#fff8e6;border-color:#f0c36b}
 .sq-d{font-weight:700}.sq-t{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.sq-t i{width:10px;height:10px;border-radius:50%;display:inline-block}
+/* scadenze azienda */
+.scad-chip{display:block;font-size:10px;line-height:1.2;margin-top:2px;padding:1px 4px;border-left:3px solid #6c4cf1;background:#f4f1ff;border-radius:4px;color:#3b2a8f;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.scad-chip.fatta{opacity:.45;text-decoration:line-through}
+.scad-r{gap:10px;padding:8px 10px;margin-bottom:6px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.scad-r.fatta{opacity:.55}.scad-r.passata{background:#fff1f0}.scad-d{min-width:34px;text-align:center;font-size:16px}
 /* Giorno di oggi contornato di verde */
 .cal .d.today{border:3px solid #16a34a!important;box-shadow:0 0 0 2px rgba(22,163,74,.25)}
 .cal .d.today .dn{background:#16a34a!important;color:#fff}
@@ -545,7 +550,7 @@ async function initDb(){
   if (puoContab()) db.collection("crediti").onSnapshot(snap => { S.crediti = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {});
   if (sonoTitolare()) { db.collection("eventiCal").onSnapshot(snap => { S.eventiCal = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}); db.collection("calendariFeed").doc("impostazioni").onSnapshot(sn => { S.calCfg = sn.exists ? sn.data() : {}; render(); }, () => {}); }
   caricaOreLibere().then(() => { try { caricaGiornate(); } catch(e){} caricaImpegni(); });
-  if (uffVero()) ["fgasOps", "detrazioni", "mezzi", "attrezzature"].forEach(c => db.collection(c).onSnapshot(snap => { S[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
+  if (uffVero()) ["fgasOps", "detrazioni", "mezzi", "attrezzature", "scadenzeAzienda"].forEach(c => db.collection(c).onSnapshot(snap => { S[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   Object.keys(RISERVATI).filter(c => MIE.includes(c) && vedeRis(c)).forEach(c => db.collection(RISERVATI[c].col).onSnapshot(snap => { RIS[c] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); unisci(c); render(); }, () => {}));
   MIE.forEach(c => {
     (c === "clienti" && !vedeTuttiClienti() ? db.collection(c).where("recente", "==", true) : db.collection(c)).onSnapshot(snap => {
@@ -2759,7 +2764,7 @@ function vCalendario(fixedTec){
       if (k === 35 && d.slice(0, 7) !== ui.calM) break;
       const l = byDay[d] || [], mn = manDay[d] || [], im = impegniDi(d, tec);
       const fs = festa(d);
-      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""} ${fs ? "festa" : ""} ${domenica(d) ? "dom" : ""} ${weekend(d) ? "we" : ""}" data-cald="${d}" ${fs ? `title="${esc(fs)}"` : ""}><span class="dn">${+d.slice(8)}</span>${fs ? `<span class="fest-lb">🇮🇹 ${esc(fs)}</span>` : ""}${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(tecG(x, d)[0] || "")}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
+      cells += `<div class="d ${d.slice(0, 7) !== ui.calM ? "out" : ""} ${d === t ? "today" : ""} ${d === ui.calSel ? "sel" : ""} ${fs ? "festa" : ""} ${domenica(d) ? "dom" : ""} ${weekend(d) ? "we" : ""}" data-cald="${d}" ${fs ? `title="${esc(fs)}"` : ""}><span class="dn">${+d.slice(8)}</span>${fs ? `<span class="fest-lb">🇮🇹 ${esc(fs)}</span>` : ""}${fixedTec ? "" : scadDi(d).slice(0, 2).map(scadChip).join("")}${!fixedTec && scadDi(d).length > 2 ? `<span class="scad-chip">+${scadDi(d).length - 2} scadenze</span>` : ""}${im.slice(0, 2).map(impChip).join("")}${l.slice(0, 3).map(x => `<span class="ev" style="background:${tecColor(tecG(x, d)[0] || "")}${x.stato === "Completato" ? ";opacity:.55" : ""}">${isCant(x) ? "🏗️ " : ""}${esc(label(x))}</span>`).join("")}${l.length > 3 ? `<span class="more">+${l.length - 3}</span>` : ""}${mn.length ? `<span class="mn">🔧 ${mn.length} scad.</span>` : ""}</div>`;
       d = addDays(d, 1);
     }
     grid = `<div class="cal">${["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].map(x => `<div class="hd">${x}</div>`).join("")}${cells}</div>`;
@@ -5762,7 +5767,8 @@ function extraOggiUff(){
   const en = (S.detrazioni || []).filter(d => statoDetr(d) !== "Chiusa" && detrServeEnea(d) && !d.eneaInviata && d.fineLavori && eneaScad(d) <= in15).length;
   const ree = impUff().filter(i => serveREE(i) && (reeProssimo(i) <= in60 || (i.ultimoREE && !i.reeInviato))).length;
   const mz = scadenzeVicine();
-  return `${boxAperture()}${bdf ? `<div class="card tap" data-altro="fgas"><b>🧊 ${bdf} intervent${bdf === 1 ? "o" : "i"} F-gas</b> da comunicare alla Banca Dati entro 7 giorni</div>` : ""}
+  const sc = [0,1,2,3,4,5,6,7].flatMap(i => scadDi(addDays(t, i))).filter(x => !scadFatta(x));
+  return `${boxAperture()}${sc.length ? `<div class="card tap" data-altro="scadaz" style="border-left:5px solid #6c4cf1"><b>🧾 ${sc.length} scadenz${sc.length === 1 ? "a" : "e"} dell'azienda</b> nei prossimi 7 giorni${sc.slice(0, 4).map(x => `<div class="m">${esc(fd(x.d))} · ${esc(x.titolo)}</div>`).join("")}</div>` : ""}${bdf ? `<div class="card tap" data-altro="fgas"><b>🧊 ${bdf} intervent${bdf === 1 ? "o" : "i"} F-gas</b> da comunicare alla Banca Dati entro 7 giorni</div>` : ""}
   ${en ? `<div class="card tap" data-altro="detr"><b>🧾 ${en} comunicazion${en === 1 ? "e" : "i"} ENEA</b> da fare entro 15 giorni</div>` : ""}
   ${ree ? `<div class="card tap" data-altro="libretti"><b>📘 ${ree} rapport${ree === 1 ? "o" : "i"} di efficienza</b> da fare o da inviare al catasto</div>` : ""}
   ${mz ? `<div class="card tap" data-altro="mezzi"><b>🚚 ${mz} scadenz${mz === 1 ? "a" : "e"}</b> di furgoni, attrezzature o patentini nel prossimo mese</div>` : ""}`;
@@ -5848,6 +5854,7 @@ function giornoPopup(g){
   const mn = fixedTec ? [] : S.impianti.filter(i => i.prossimaManutenzione === g), im = impegniDi(g, tec);
   const ov = modal(`<h2>${esc(fdl(g).replace(/^./, c => c.toUpperCase()))}${g === today() ? " · oggi" : ""}</h2>${festa(g) ? `<div class="banner" style="background:#ffeceb;color:#d93025;font-weight:700;margin-bottom:8px">🇮🇹 ${esc(festa(g))}: giorno festivo</div>` : ""}
     <p class="m" style="margin-top:-6px">${l.length ? l.length + " appuntament" + (l.length === 1 ? "o" : "i") : "Nessun appuntamento"}${im.length ? ` · ${im.length} impegn${im.length === 1 ? "o" : "i"} personal${im.length === 1 ? "e" : "i"}` : ""}${tec && tec !== "-" && !fixedTec ? " di " + esc(tec) : ""}</p>
+    ${fixedTec ? "" : scadDi(g).map(x => `<div class="card" style="border-left:5px solid ${CAT_SCAD[x.cat] || "#64748b"}${scadFatta(x) ? ";opacity:.6" : ""}"><div class="row"><span style="flex:1"><span class="t">🧾 ${esc(x.titolo)}</span><div class="m">${esc(x.cat)}${x.chi ? " · " + esc(x.chi) : ""}${x.importo ? " · " + eur(x.importo) : ""}${x.d !== x.d0 ? " · spostata dal " + fd(x.d0) : ""}</div></span><button class="btn sm ${scadFatta(x) ? "ok" : ""}" data-azok="${esc(x.chiave)}|${g.slice(0, 4)}">${scadFatta(x) ? "✓ Fatto" : "Segna fatto"}</button></div></div>`).join("")}
     ${im.map(e => impCard(e, !!fixedTec)).join("")}
     ${l.map(x => intCard(x, {noTec: !!fixedTec, addr: true, giorno: g}).replace('class="card tap"', `class="card tap wk" style="border-left-color:${tecColor(tecG(x, g)[0] || "")}"`)).join("") || (im.length ? "" : `<div class="empty">Giornata libera 🌴</div>`)}
     ${mn.map(i => `<div class="card"><div class="t">🔧 Scade manutenzione · ${esc(cliName(i.clienteId))}</div><div class="m">${esc(impName(i))}</div><div style="margin-top:8px"><button class="btn sm" data-prog="${i.id}">Programma</button></div></div>`).join("")}
@@ -6041,6 +6048,124 @@ document.addEventListener("click", e => {
   if (el.dataset.mannew !== undefined) return formManut();
   ui.manF = el.dataset.manf; render();
 });
+// ---------- 🧾 Scadenze dell'azienda (SRLS con dipendenti): fisco, INPS, INAIL, Camera di commercio, spese fisse ----------
+// regole fisse SCAD_BASE + voci a mano in scadenzeAzienda/{id} = {titolo, cat, giorno, mesi[], importo, note, attiva}; per le regole fisse il doc "base-<id>"
+// tiene {off, importo, note}; "impostazioni" = {iva: mensile|trimestrale}; il fatto è in scadenzeAzienda/{"fatto-" + chiave}. Solo uffVero().
+const lavDopo = d => { let x = d; for (let i = 0; i < 10 && (weekend(x) || festa(x)); i++) x = addDays(x, 1); return x; }; // primo giorno lavorativo
+const fineMeseYM = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+const ggScad = (y, m, d) => d === "fine" ? fineMeseYM(y, m) : `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, +fineMeseYM(y, m).slice(8))).padStart(2, "0")}`;
+const CAT_SCAD = {F24: "#6c4cf1", IVA: "#0ea5e9", INPS: "#f59e0b", INAIL: "#f97316", Dichiarazioni: "#ef4444", "Camera di commercio": "#14b8a6", Bilancio: "#a855f7", Dipendenti: "#22c55e", "Spese fisse": "#64748b", "Mezzi e assicurazioni": "#0f766e"};
+// d = giorno (16, "fine"); m = mesi (vuoto = tutti); agosto: i versamenti del 16 vanno al 20 (proroga estiva)
+const SCAD_BASE = [
+  {id: "f24dip", cat: "F24", titolo: "F24: ritenute IRPEF e contributi INPS dei dipendenti (mese prima)", d: 16, ago20: true, chi: "Consulente del lavoro"},
+  {id: "ivamese", cat: "IVA", titolo: "F24: IVA del mese prima", d: 16, ago20: true, iva: "mensile", chi: "Commercialista"},
+  {id: "ivatrim", cat: "IVA", titolo: "F24: IVA del trimestre", d: 16, m: [5, 8, 11], ago20: true, iva: "trimestrale", chi: "Commercialista"},
+  {id: "differite", cat: "IVA", titolo: "Fatture differite (con DDT) del mese prima: da emettere entro oggi", d: 15},
+  {id: "uniemens", cat: "Dipendenti", titolo: "Buste paga e UniEmens all'INPS del mese prima", d: "fine", chi: "Consulente del lavoro"},
+  {id: "acciva", cat: "IVA", titolo: "Acconto IVA di dicembre", d: 27, m: [12], chi: "Commercialista"},
+  {id: "saldoiva", cat: "IVA", titolo: "Saldo IVA dell'anno prima (o 1ª rata)", d: 16, m: [3], chi: "Commercialista"},
+  {id: "diciva", cat: "Dichiarazioni", titolo: "Dichiarazione IVA annuale (ultimo giorno)", d: 30, m: [4], chi: "Commercialista"},
+  {id: "lipe", cat: "IVA", titolo: "Comunicazione liquidazioni IVA (LIPE) del trimestre", dm: [[5, "fine"], [9, 30], [11, 30], [2, "fine"]], chi: "Commercialista"},
+  {id: "bollo", cat: "IVA", titolo: "Bollo sulle fatture elettroniche del trimestre (2 € a fattura senza IVA oltre 77,47 €)", dm: [[5, "fine"], [9, 30], [11, 30], [2, "fine"]], chi: "Commercialista"},
+  {id: "inail", cat: "INAIL", titolo: "INAIL: autoliquidazione del premio (saldo e acconto o 1ª rata)", d: 16, m: [2], chi: "Consulente del lavoro"},
+  {id: "cu", cat: "Dipendenti", titolo: "Certificazione Unica (CU) ai dipendenti e invio all'Agenzia", d: 16, m: [3], chi: "Consulente del lavoro"},
+  {id: "libri", cat: "Spese fisse", titolo: "Tassa annuale sui libri sociali (309,87 €, F24 codice 7085)", d: 16, m: [3], importo: 309.87, chi: "Commercialista"},
+  {id: "artig", cat: "INPS", titolo: "INPS artigiani del socio: rata dei contributi fissi", dm: [[2, 16], [5, 16], [8, 20], [11, 16]], chi: "Commercialista"},
+  {id: "bilancio", cat: "Bilancio", titolo: "Approvazione del bilancio da parte dei soci (entro 120 giorni)", d: 30, m: [4], chi: "Commercialista"},
+  {id: "depbil", cat: "Bilancio", titolo: "Deposito del bilancio in Camera di commercio (30 giorni dopo l'approvazione)", d: 30, m: [5], chi: "Commercialista"},
+  {id: "saldoires", cat: "F24", titolo: "Saldo IRES e IRAP dell'anno prima + 1° acconto (anche diritto camerale)", d: 30, m: [6], chi: "Commercialista"},
+  {id: "camera", cat: "Camera di commercio", titolo: "Diritto annuale Camera di commercio (sede + unità locale di Vinovo)", d: 30, m: [6], chi: "Commercialista"},
+  {id: "redditi", cat: "Dichiarazioni", titolo: "Dichiarazione dei redditi della società (Redditi SC), IRAP e 770", d: 31, m: [10], chi: "Commercialista"},
+  {id: "accires", cat: "F24", titolo: "2° acconto IRES e IRAP", d: 30, m: [11], chi: "Commercialista"},
+  {id: "tredic", cat: "Dipendenti", titolo: "Tredicesime ai dipendenti (con lo stipendio di dicembre)", d: 20, m: [12], chi: "Consulente del lavoro"}
+];
+const scadCfg = id => (S.scadenzeAzienda || []).find(x => x.id === id) || {};
+const ivaPer = () => scadCfg("impostazioni").iva || "mensile";
+function scadAnno(y){
+  const out = [], add = (r, d0, extra = {}) => { const d = lavDopo(d0); out.push({chiave: r.chiave + "|" + d0, d, d0, titolo: r.titolo, cat: r.cat, importo: r.importo, note: r.note, chi: r.chi, base: r.base, id: r.id, ...extra}); };
+  SCAD_BASE.forEach(b => { const c = scadCfg("base-" + b.id); if (c.off || (b.iva && b.iva !== ivaPer())) return;
+    const r = {...b, importo: c.importo !== undefined && c.importo !== "" ? num(c.importo) : b.importo, note: c.note || "", chiave: "b-" + b.id, base: true};
+    if (b.dm) return b.dm.forEach(([m, d]) => add(r, ggScad(y, m, d)));
+    (b.m || [1,2,3,4,5,6,7,8,9,10,11,12]).forEach(m => add(r, ggScad(y, m, b.ago20 && m === 8 ? 20 : b.d))); });
+  (S.scadenzeAzienda || []).filter(x => x.tipo === "voce" && x.attiva !== false).forEach(v => {
+    const r = {...v, chiave: "v-" + v.id, cat: v.cat || "Spese fisse"};
+    (v.mesi && v.mesi.length ? v.mesi.map(Number) : [1,2,3,4,5,6,7,8,9,10,11,12]).forEach(m => add(r, ggScad(y, m, v.giorno === "fine" ? "fine" : num(v.giorno) || 1))); });
+  // furgoni, attrezzature e patentini: le date sono quelle scritte in Gestione → Mezzi e scadenze (non si spostano)
+  const da = (chiave, titolo, d) => { if (d && d.slice(0, 4) === String(y)) out.push({chiave: chiave + "|" + d, d, d0: d, titolo, cat: "Mezzi e assicurazioni", mezzi: true}); };
+  (S.mezzi || []).forEach(m => scadenzeMezzo(m).filter(z => z.data).forEach(z => da(`m-${m.id}-${z.k}`, `${z.cosa}: ${nomeMezzo(m)}`, z.data)));
+  (S.attrezzature || []).forEach(a => { const z = scadAttr(a); if (z) da(`a-${a.id}`, `${z.cosa}: ${a.nome || "attrezzatura"}`, z.data); });
+  TEC().forEach(tc => { const z = scadPatentino(tc); if (z) da(`p-${tc.nome}`, `${z.cosa} di ${tc.nome}`, z.data); });
+  return out.sort((a, b) => a.d.localeCompare(b.d) || a.titolo.localeCompare(b.titolo));
+}
+const _scadCache = {}; let _scadSig = "";
+function scadDi(d){ if (!uffVero() || !(S.scadenzeAzienda || []).length && !SCAD_BASE.length) return [];
+  const sig = JSON.stringify([S.scadenzeAzienda || [], S.mezzi || [], S.attrezzature || [], TEC().map(t => t.patScad || "")]); if (sig !== _scadSig) { _scadSig = sig; Object.keys(_scadCache).forEach(k => delete _scadCache[k]); }
+  const y = +d.slice(0, 4); if (!_scadCache[y]) _scadCache[y] = [...scadAnno(y - 1), ...scadAnno(y), ...scadAnno(y + 1)];
+  return _scadCache[y].filter(x => x.d === d); }
+const scadFatta = x => !!scadCfg("fatto-" + x.chiave.replace(/[|/]/g, "_")).fatto;
+const scadChip = x => `<span class="scad-chip ${scadFatta(x) ? "fatta" : ""}" style="border-left-color:${CAT_SCAD[x.cat] || "#64748b"}">🧾 ${esc(x.titolo.replace(/^F24: /, ""))}</span>`;
+async function segnaScad(x, val){ const id = "fatto-" + x.chiave.replace(/[|/]/g, "_");
+  if (val) await save("scadenzeAzienda", id, {tipo: "fatto", fatto: true, il: new Date().toISOString(), chi: chiSono() || "", titolo: x.titolo, d: x.d}); else await remove("scadenzeAzienda", id); render(); }
+function vScadAzienda(){
+  const y = ui.scadY || +today().slice(0, 4), t = today(), l = scadAnno(y), q = (ui.q || "").toLowerCase();
+  const vista = l.filter(x => !q || (x.titolo + " " + x.cat + " " + (x.chi || "")).toLowerCase().includes(q));
+  const prossime = scadAnno(+t.slice(0, 4)).concat(scadAnno(+t.slice(0, 4) + 1)).filter(x => x.d >= t && x.d <= addDays(t, 30) && !scadFatta(x));
+  const riga = x => `<div class="row scad-r ${scadFatta(x) ? "fatta" : ""} ${x.d < t && !scadFatta(x) ? "passata" : ""}" style="border-left:5px solid ${CAT_SCAD[x.cat] || "#64748b"}">
+    <span class="scad-d"><b>${+x.d.slice(8)}</b> ${x.d !== x.d0 ? `<span class="m" title="Spostata perché festivo o fine settimana">↷</span>` : ""}</span>
+    <span style="flex:1;min-width:0"><span class="t" style="font-size:14px">${esc(x.titolo)}</span><div class="m">${esc(x.cat)}${x.chi ? " · " + esc(x.chi) : ""}${x.importo ? " · " + eur(x.importo) : ""}${x.note ? " · " + esc(x.note) : ""}${x.d !== x.d0 ? " · spostata dal " + fd(x.d0) : ""}</div></span>
+    <button class="btn sm ${scadFatta(x) ? "ok" : ""}" data-azok="${esc(x.chiave)}|${y}">${scadFatta(x) ? "✓ Fatto" : "Fatto?"}</button>
+    ${x.mezzi ? `<button class="btn sm" data-altro="mezzi" title="Apri Mezzi e scadenze">🚚</button>` : x.base ? `<button class="btn sm" data-scadbase="${x.id}" title="Modifica o togli">⚙︎</button>` : `<button class="btn sm" data-scadvoce="${x.id}">✏️</button>`}</div>`;
+  const perMese = MESI_LUNGHI.map((nm, i) => { const ll = vista.filter(x => +x.d.slice(5, 7) === i + 1); return ll.length ? `<h3 style="text-transform:capitalize">${nm} ${y} <span class="m">(${ll.length})</span></h3>${ll.map(riga).join("")}` : ""; }).join("");
+  const voci = (S.scadenzeAzienda || []).filter(x => x.tipo === "voce"), spente = SCAD_BASE.filter(b => scadCfg("base-" + b.id).off);
+  return `<p class="m">Le scadenze di una SRLS con dipendenti: IVA, F24, INPS, INAIL, dichiarazioni, bilancio, Camera di commercio, tasse fisse. Bollo, assicurazione, revisione e tagliando dei furgoni arrivano da soli da <a href="#" data-altro="mezzi">🚚 Mezzi e scadenze</a>; l'assicurazione della ditta e le altre spese fisse aggiungile con <b>+ Spesa fissa</b> (una volta l'anno: spunta solo il suo mese). Quando cadono di sabato, domenica o festivo sono già spostate al primo giorno lavorativo (↷). Compaiono anche nel <b>Calendario</b> e nella pagina <b>Oggi</b> 7 giorni prima. Le vedono solo Tommaso e Irene.</p>
+  <div class="row wrap" style="gap:8px;margin-bottom:10px">
+    <button class="btn" data-scady="${y - 1}">◀ ${y - 1}</button><b style="font-size:18px">${y}</b><button class="btn" data-scady="${y + 1}">${y + 1} ▶</button><span class="sp"></span>
+    <label class="m">IVA: <select data-scadiva><option value="mensile" ${ivaPer() === "mensile" ? "selected" : ""}>mensile</option><option value="trimestrale" ${ivaPer() === "trimestrale" ? "selected" : ""}>trimestrale</option></select></label>
+    <button class="btn pri" data-scadnew>+ Spesa fissa o scadenza</button><button class="btn" data-scadics="${y}">⬇ Nel calendario del telefono</button></div>
+  ${prossime.length ? `<div class="card" style="background:#fff7ed;border-color:#fdba74"><b>⏰ Prossimi 30 giorni (${prossime.length})</b>${prossime.slice(0, 8).map(x => `<div class="m" style="margin-top:4px"><b>${fd(x.d)}</b> · ${esc(x.titolo)}</div>`).join("")}</div>` : ""}
+  ${voci.length ? `<div class="m" style="margin:6px 0">Spese fisse vostre: ${voci.map(v => `<b>${esc(v.titolo)}</b>${v.importo ? " " + eur(v.importo) : ""}${v.attiva === false ? " (spenta)" : ""}`).join(" · ")}</div>` : ""}
+  ${spente.length ? `<div class="m" style="margin:6px 0">Scadenze tolte: ${spente.map(b => `<a href="#" data-scadbase="${b.id}">${esc(b.titolo)}</a>`).join(" · ")}</div>` : ""}
+  <input class="search" placeholder="Cerca (es. IVA, INPS, bilancio, affitto)" value="${esc(ui.q)}" data-q>
+  ${perMese || empty("Nessuna scadenza")}
+  <p class="m" style="margin-top:14px">⚠️ Date generali di legge: possono cambiare per proroghe. Il commercialista e il consulente del lavoro restano il riferimento.</p>`;
+}
+function formScadVoce(v = {}){
+  openForm({ title: v.id ? "Spesa fissa / scadenza" : "Nuova spesa fissa o scadenza", values: {giorno: 1, cat: "Spese fisse", attiva: true, ...v, mesi: (v.mesi || []).map(m => MESI_LUNGHI[m - 1]).filter(Boolean)},
+    fields: [{k:"titolo", label:"Cosa", req:true, list: () => ["Assicurazione RC della ditta (responsabilità civile)", "Assicurazione infortuni", "Assicurazione furgoni", "Bollo auto", "Affitto della sede", "Rata leasing furgone", "Rata noleggio", "Commercialista", "Consulente del lavoro", "Medico del lavoro e sicurezza", "PEC e firma digitale", "Telefoni e internet", "Programma di fatturazione", "Mutuo / finanziamento", "Rinnovo dominio e caselle email", "Corsi e patentini"]},
+      {k:"importo", label:"Importo (facoltativo)", type:"number", half:true}, {k:"giorno", label:"Giorno del mese (o 'fine')", half:true},
+      {k:"cat", label:"Tipo", type:"select", options: Object.keys(CAT_SCAD), half:true}, {k:"attiva", label:"Attiva", type:"checkbox", half:true},
+      {k:"mesi", label:"Mesi (nessuno spuntato = tutti i mesi)", type:"checks", options: MESI_LUNGHI},
+      {k:"note", label:"Note", type:"textarea"}],
+    onSave: async val => { const g = String(val.giorno || "1").trim().toLowerCase(); if (g !== "fine" && !(num(g) >= 1 && num(g) <= 31)) { toast("Giorno: da 1 a 31, oppure 'fine'", 3000); throw new Error("g"); }
+      const mesi = (val.mesi || []).map(x => typeof x === "string" && isNaN(x) ? MESI_LUNGHI.indexOf(x) + 1 : +x).filter(Boolean);
+      const {id, ...resto} = {...v, ...val, giorno: g === "fine" ? "fine" : num(g), mesi, tipo: "voce"}; await save("scadenzeAzienda", v.id || null, resto); toast("Salvata"); render(); },
+    onDelete: v.id ? async () => { await remove("scadenzeAzienda", v.id); closeModal(); toast("Tolta"); render(); } : null });
+}
+function formScadBase(id){
+  const b = SCAD_BASE.find(x => x.id === id); if (!b) return; const c = scadCfg("base-" + id);
+  openForm({ title: b.titolo, values: {attiva: !c.off, importo: c.importo ?? b.importo ?? "", note: c.note || ""},
+    intro: `<p class="m" style="margin-top:-6px">${esc(b.cat)}${b.chi ? " · di solito la segue: " + esc(b.chi) : ""}</p>`,
+    fields: [{k:"attiva", label:"Mostrala nel calendario (togli la spunta se non vi riguarda)", type:"checkbox"}, {k:"importo", label:"Importo indicativo (facoltativo)", type:"number"}, {k:"note", label:"Note", type:"textarea"}],
+    onSave: async v => { await save("scadenzeAzienda", "base-" + id, {tipo: "base", off: !v.attiva, importo: v.importo, note: v.note}); toast("Salvato"); render(); } });
+}
+function icsScad(y){
+  const l = scadAnno(y), p = x => x.replace(/-/g, ""), esc2 = x => String(x).replace(/[,;\\]/g, m => "\\" + m);
+  const ev = l.map((x, i) => ["BEGIN:VEVENT", `UID:iteam-scad-${y}-${i}@iteamservice.it`, `DTSTART;VALUE=DATE:${p(x.d)}`, `DTEND;VALUE=DATE:${p(addDays(x.d, 1))}`, `SUMMARY:${esc2("🧾 " + x.titolo)}`,
+    `DESCRIPTION:${esc2(x.cat + (x.chi ? " - " + x.chi : "") + (x.importo ? " - " + eur(x.importo) : ""))}`, "BEGIN:VALARM", "TRIGGER:-P3D", "ACTION:DISPLAY", "DESCRIPTION:Scadenza tra 3 giorni", "END:VALARM", "END:VEVENT"].join("\r\n")).join("\r\n");
+  return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//iTeam//Scadenze//IT\r\nCALSCALE:GREGORIAN\r\n${ev}\r\nEND:VCALENDAR\r\n`;
+}
+document.addEventListener("change", e => { const t = e.target; if (t.matches && t.matches("[data-scadiva]") && uffVero()) save("scadenzeAzienda", "impostazioni", {tipo: "impostazioni", iva: t.value}).then(render); });
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-scady],[data-azok],[data-scadbase],[data-scadvoce],[data-scadnew],[data-scadics]"); if (!el || !uffVero()) return;
+  if (e.target.closest(".ov") && !el.dataset.azok) return; e.preventDefault(); const d = el.dataset;
+  if (d.scady) { ui.scadY = +d.scady; return render(); }
+  if (d.scadnew !== undefined) return formScadVoce();
+  if (d.scadvoce) return formScadVoce((S.scadenzeAzienda || []).find(x => x.id === d.scadvoce));
+  if (d.scadbase) return formScadBase(d.scadbase);
+  if (d.scadics) { const y = +d.scadics; try { const dl = await claude.use("downloads"); await dl.save({filename: `Scadenze iTeam ${y}.ics`, data: new Blob([icsScad(y)], {type: "text/calendar"})}); toast("Apri il file scaricato: le scadenze entrano nel calendario del telefono (avviso 3 giorni prima)", 6000); } catch(err) { toast("Non riesco a scaricare il file", 3000); } return; }
+  if (d.azok) { const [chiave, y] = [d.azok.slice(0, d.azok.lastIndexOf("|")), +d.azok.slice(d.azok.lastIndexOf("|") + 1)];
+    const x = [...scadAnno(y - 1), ...scadAnno(y), ...scadAnno(y + 1)].find(z => z.chiave === chiave); if (x) { await segnaScad(x, !scadFatta(x)); const ov = el.closest(".ov"); if (ov) { ov.remove(); giornoPopup(x.d); } } }
+});
 // ---- pagina Altro ----
 const ALTRO = () => [
   ["margini", "📈", "Margini", "Quanto guadagni su ogni intervento e preventivo"],
@@ -6052,6 +6177,7 @@ const ALTRO = () => [
   ["contratti", "📝", "Contratti di manutenzione", "Canoni, rinnovi e visite"],
   ["lettere", "✉️", "Lettere e comunicazioni", "Scrivi una lettera su carta intestata iTeam e scaricala in PDF"],
   ["dafare", "📋", "Lavori da eseguire", "Segna i lavori da fare e poi mettili in calendario"],
+  ["scadaz", "🧾", "Scadenze dell'azienda", "IVA, F24, INPS, INAIL, bilancio, Camera di commercio e spese fisse, anche nel calendario"],
   ["manuali", "📚", "Manuali tecnici", "Manuali di installazione e schede tecniche da consultare (anche i tecnici)"],
   ...(uffVero() ? [["fgas", "🧊", "Registro F-gas", "Interventi da comunicare e controlli perdite"],
     ["libretti", "📘", "Libretti e catasto", "Catasto CIT e rapporti di efficienza"],
@@ -6208,7 +6334,7 @@ document.addEventListener("click", async e => {
     try { await db.collection("cestino").doc(d.cestdel).delete(); CEST.cestino = CEST.cestino.filter(x => x.id !== d.cestdel); toast("Eliminato per sempre"); render(); } catch(err) { writeErr(err); } }
 });
 function vAltro(){
-  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, manut: vManut, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere, dafare: vDaFare, manuali: () => vManuali(false)};
+  const V = {margini: vMargini, prezzi: vPrezzi, incassi: vIncassi, ordini: vOrdini, furgoni: vFurgoni, contratti: vContratti, manut: vManut, fgas: () => vFgasOps() + vFgas(), libretti: vLibretti, detr: vDetrazioni, contab: vContab, mezzi: vMezzi, cestino: vCestino, lettere: vLettere, dafare: vDaFare, manuali: () => vManuali(false), scadaz: vScadAzienda};
   const cur = ALTRO().find(a => a[0] === ui.altro);
   if (cur && V[cur[0]]) return `<button class="btn sm" data-altro="">← Gestione</button><h2 style="margin-top:12px">${cur[1]} ${esc(cur[2])}</h2>${V[cur[0]]()}`;
   return `<h2>Gestione</h2><div class="tiles">${ALTRO().map(([k, ic, t, d]) => `<div class="tile" data-altro="${k}"><div style="font-size:24px">${ic}</div><div class="t" style="margin-top:4px">${esc(t)}</div><div class="l">${esc(d)}</div></div>`).join("")}</div>`;
