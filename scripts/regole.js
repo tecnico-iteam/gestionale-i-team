@@ -6,6 +6,8 @@ const fs = require("fs"), path = require("path");
 
 async function esegui({admin, bucket, log = console.log}){
   const dir = path.join(__dirname, "..");
+  // prima di accendere le regole che fanno vedere ai tecnici solo i loro lavori, ogni lavoro deve avere l'elenco dei tecnici (tecKey)
+  try { await require("./tec-key.js").allinea({db: admin.firestore(), log}); } catch(e) { log("Allineamento dei tecnici non riuscito: " + (e.message || e)); throw e; }
   const sr = admin.securityRules();
   await sr.releaseFirestoreRulesetFromSource(fs.readFileSync(path.join(dir, "firestore.rules"), "utf8"));
   log("Regole del database pubblicate");

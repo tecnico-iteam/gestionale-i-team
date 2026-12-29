@@ -26,3 +26,7 @@ jobs:
         run: node scripts/clienti-recenti.js
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Elenco dei tecnici su ogni lavoro (i tecnici vedono solo i loro)
+        run: node scripts/tec-key.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

@@ -39,7 +39,7 @@ async function calendarizza({db, voci, prova = false, log = console.log, ora = n
     if (x.data === v.data && x.ora === v.ora && x.tecnico === t[0] && (!v.descrizione || v.descrizione === x.descrizione)) { st.giaCosi++; continue; }
     if (x.tipo !== "Manutenzione" || x.stato !== "Programmato" || x.rapportino || (!v.forza && (x.modificatoDa !== "Claude" || (x.tecnico && x.tecnico !== t[0])))) { st.modificateAMano.push(v.id); continue; }
     st.spostate++; if (prova) continue;
-    const il = ora.toISOString(), p = {data: v.data, ora: v.ora, tecnico: t[0], dataPrima: x.data, aggiornato: il, modificatoDa: "Claude", ...(v.descrizione ? {descrizione: v.descrizione} : v.nota ? {descrizione: v.nota + ". " + (x.descrizione || "")} : {})};
+    const il = ora.toISOString(), p = {data: v.data, ora: v.ora, tecnico: t[0], tecKey: require("./tec-key.js").tecKey({...x, tecnico: t[0]}), dataPrima: x.data, aggiornato: il, modificatoDa: "Claude", ...(v.descrizione ? {descrizione: v.descrizione} : v.nota ? {descrizione: v.nota + ". " + (x.descrizione || "")} : {})};
     await db.collection("avvisi").doc(v.id).set({sig: [t[0].trim().toLowerCase(), v.data, v.ora].join("|"), tecnico: t[0].trim().toLowerCase(), aggiornato: il}, {merge: true});
     await ref.set(p, {merge: true});
     await db.collection("registro").add({col: "interventi", docId: v.id, azione: "modifica", titolo: "Manutenzione", campi: Object.keys(p), chi: "Claude (calendario manutenzioni)", il});

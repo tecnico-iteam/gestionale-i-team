@@ -147,6 +147,12 @@ in italiano semplice, senza gergo tecnico.
 - Grafica: tema "Giovane" (viola #6c4cf1, corallo #ff6b4a, menta) in fondo al <style> di index.html, font Nunito; `.hero` in `vOggi()`.
 - Scheda impianto `detImpianto()` con etichetta QR (link `?imp=ID`, `controllaLinkImpianto()`).
 - Timbratura: `posizione()` salva `interventi.inizioPos` (▶ Inizia) e `rapportino.finePos` (invio), visibili solo all'ufficio.
+- 🔒 Il tecnico (ruolo `tecnico`, NON tecnico_preventivatore/ufficio_tecnico) vede SOLO i lavori a lui assegnati: `interventi.tecKey` = nomi in minuscolo di
+  tecnico, tecnico2, altriTecnici e squadre (`tecKeyDi()`, messo da save/patch; l'ufficio sistema quelli sbagliati con `allineaTecKey()`); l'app carica
+  `where("tecKey", "array-contains", chiaveMia())` (`soloMiei()`), chiave = `utenti.tecnico` o, se vuoto, il nome dell'account (= `tecMio()` nelle regole, che lo impongono
+  su lettura/creazione/modifica). `scripts/tec-key.js` ricalcola tutto e collega `utenti.tecnico` dei tecnici al nome in CFG.tecnici: gira prima di pubblicare
+  le regole (regole.js) e ogni notte (backup.yml). Niente "Lavori da assegnare" per il tecnico; i suoi Clienti = quelli dei suoi lavori (cercando ≥3 lettere, gli altri recenti).
+  Il finto database dei test conta tecKey mancante come già allineato. Prova `test/prova-solo-miei.js`.
 - Ruoli: tecnico e preventivatore non caricano fatture, ordini, contratti (`colsPerMe()`), e le regole lo impediscono.
 - Sicurezza: elimina solo ufficio/admin (`puoEliminare()` + regole). `remove()` copia il documento in `cestino/{id}` = {col, docId, dati, titolo, chi, il}
   prima di cancellarlo; `save`/`patch`/`remove` aggiungono `registro/{id}` = {col, docId, azione, titolo, campi, chi, il} (no listino e code di servizio).

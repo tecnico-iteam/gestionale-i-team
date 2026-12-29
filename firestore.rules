@@ -133,9 +133,19 @@ service cloud.firestore {
     match /promemoriaClienti/{id} { allow read, write: if active(); }
     // Tutti gli altri dati (clienti, impianti, interventi, magazzino, dico, commesse, …):
     // gli attivi leggono, creano e modificano; ELIMINA solo l'ufficio (va nel cestino)
+    // Interventi: chi ha il ruolo "tecnico" legge e modifica SOLO i lavori a lui assegnati (tecKey = nomi dei tecnici in minuscolo,
+    // tenuto aggiornato dall'app e da scripts/tec-key.js); il nome è utenti.tecnico, se manca il nome dell'account
+    function soloTec() { return !owner() && prof().ruolo == 'tecnico'; }
+    function tecMio() { return prof().get('tecnico', '') != '' ? prof().tecnico.trim().lower() : prof().get('nome', '').trim().lower(); }
+    match /interventi/{id} {
+      allow read: if active() && (!soloTec() || tecMio() in resource.data.get('tecKey', []));
+      allow create: if active() && (!soloTec() || tecMio() in request.resource.data.get('tecKey', []));
+      allow update: if active() && (!soloTec() || (tecMio() in resource.data.get('tecKey', []) && tecMio() in request.resource.data.get('tecKey', [])));
+      allow delete: if office();
+    }
     match /{col}/{id} {
-      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'lavoriDaFare', 'manuali', 'scadenzeAzienda', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
-      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'lavoriDaFare', 'manuali', 'scadenzeAzienda', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti']);
+      allow read, create, update: if active() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'lavoriDaFare', 'manuali', 'scadenzeAzienda', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti', 'interventi']);
+      allow delete: if office() && !(col in ['utenti', 'config', 'contabilita', 'crediti', 'spese', 'cantieri', 'costiCantiere', 'comunicazioni', 'lavoriDaFare', 'manuali', 'scadenzeAzienda', 'presenze', 'fatture', 'ordini', 'contratti', 'fgasOps', 'detrazioni', 'mezzi', 'attrezzature', 'oreLibere', 'impegni', 'giornate', 'allarmi', 'calendariFeed', 'eventiCal', 'registro', 'cestino', 'preventivi', 'listino', 'magazzinoPrezzi', 'commesseRiservate', 'clienti', 'interventi']);
     }
   }
 }

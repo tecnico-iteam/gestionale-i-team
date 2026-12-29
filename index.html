@@ -480,11 +480,13 @@ async function save(col, id, data){
   const body = JSON.parse(JSON.stringify({...data, aggiornato: new Date().toISOString(), modificatoDa: ui.modo === "ufficio" ? (ui.uff || "Ufficio") : ui.modo === "comm" ? ui.comm : ui.tecnico || ""}));
   delete body.id;
   if (col === "clienti" && (!prima || !body.importatoIl)) Object.assign(body, {ultimoMs: Date.now(), recente: true});
+  if (col === "interventi") body.tecKey = tecKeyDi(body);
   const [pub, ris] = dividi(col, body);
   try { await ref.set(pub); await scriviRis(col, ref.id, ris); if (COL_ATTIVITA.includes(col)) toccaCliente(body.clienteId); registra(col, ref.id, prima ? "modifica" : "crea", body, prima ? Object.keys(body).filter(k => normCampo(body[k]) !== normCampo(prima[k])) : []); return ref.id; }
   catch(e){ writeErr(e); throw e; }
 }
 async function patch(col, id, data){
+  if (col === "interventi" && ["tecnico", "tecnico2", "altriTecnici", "squadre", "cantiere"].some(k => k in data)) data = {...data, tecKey: tecKeyDi({...(byId("interventi", id) || {}), ...data})};
   try { const [pub, ris] = dividi(col, JSON.parse(JSON.stringify({...data, aggiornato: new Date().toISOString()})));
     await db.collection(col).doc(id).update(pub); await scriviRis(col, id, ris); if (COL_ATTIVITA.includes(col)) toccaCliente(data.clienteId || (byId(col, id) || {}).clienteId); registra(col, id, "modifica", {...(S[col] ? byId(col, id) || {} : {}), ...data}, Object.keys(data)); }
   catch(e){ writeErr(e); throw e; }
@@ -553,14 +555,14 @@ async function initDb(){
   if (uffVero()) ["fgasOps", "detrazioni", "mezzi", "attrezzature", "scadenzeAzienda"].forEach(c => db.collection(c).onSnapshot(snap => { S[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); render(); }, () => {}));
   Object.keys(RISERVATI).filter(c => MIE.includes(c) && vedeRis(c)).forEach(c => db.collection(RISERVATI[c].col).onSnapshot(snap => { RIS[c] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); unisci(c); render(); }, () => {}));
   MIE.forEach(c => {
-    (c === "clienti" && !vedeTuttiClienti() ? db.collection(c).where("recente", "==", true) : db.collection(c)).onSnapshot(snap => {
+    (c === "clienti" && !vedeTuttiClienti() ? db.collection(c).where("recente", "==", true) : c === "interventi" && soloMiei() ? db.collection(c).where("tecKey", "array-contains", chiaveMia() || "-") : db.collection(c)).onSnapshot(snap => {
       if (RISERVATI[c]) { PUB[c] = snap.docs.map(d => ({id: d.id, ...d.data()})); unisci(c); } else
       S[c] = snap.docs.map(d => ({id: d.id, ...d.data()}));
       if (c === "fatture") S[c].forEach(f => { if (isNC(f) && num(f.imponibile) > 0) f.imponibile = -num(f.imponibile); }); // note di credito sempre in negativo
       if (c === "listino") LISTINO = S.listino.flatMap(ch => (ch.items || []).map((it, i) => ({...it, _c: ch.id, _i: i})));
       if (!snap.metadata.fromCache) loaded.add(c);
       if (loaded.size >= MIE.length) { clearTimeout(timer); ui.stale = false; }
-      if (c === "interventi") { notifyReports(snap); setTimeout(refreshMedia, 0); }
+      if (c === "interventi") { notifyReports(snap); setTimeout(refreshMedia, 0); if (!snap.metadata.fromCache) setTimeout(allineaTecKey, 3000); }
       if (loaded.size >= MIE.length) setTimeout(migraRiservati, 1500);
       render();
     }, err => { loaded.add(c); clearTimeout(timer); ui.stale = true; render(); });
@@ -3750,7 +3752,7 @@ function vTecnico(){
     return `<div class="row tec-act" style="margin-top:10px;gap:6px">${x.stato === "Programmato" ? `<button class="btn" style="flex:1" data-start="${x.id}">▶ Inizia</button>` : `<span class="chip warn">Iniziato ${esc(x.inizioReale || x.rapportino?.inizio || "")}</span>`}${commVisibili(x.clienteId).length ? `<button class="btn" style="flex:none" data-commcli="${x.clienteId}" title="Documenti della commessa" aria-label="Documenti della commessa">📁 ${commVisibili(x.clienteId).reduce((n, c) => n + docVisibili(c).length, 0)}</button>` : ""}${assetsNS ? `<button class="btn" style="flex:none" data-media="${x.id}" title="Foto e video">📷${(x.media || []).length ? " " + x.media.length : ""}</button>` : ""}<button class="btn pri" style="flex:2" data-rap="${x.id}">📝 Rapportino</button></div>` + (x.stato !== "Programmato" ? waTecnico(x) : "");
   };
   const VOCI = [["prossimi", "📋", `Prossimi lavori (${F.prossimi.length})`], ["cal", "📅", "Calendario del mese"], ["cli", "👥", "Clienti"], ["inviati", "📨", "Rapportini inviati"],
-    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["manuali", "📚", "Manuali tecnici"], ["liberi", "🙋", `Lavori da assegnare (${free.length})`]];
+    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["manuali", "📚", "Manuali tecnici"], ...(soloMiei() ? [] : [["liberi", "🙋", `Lavori da assegnare (${free.length})`]])];
   if (ui.tecF !== "oggi") {
     const v = VOCI.find(x => x[0] === ui.tecF) || ["", "", ""];
     const corpo = ui.tecF === "cal" ? vCalendario(me) : ui.tecF === "manuali" ? vManuali(true) : ui.tecF === "cli" ? vTecClienti() : ui.tecF === "furgone" ? vTecFurgone() : ui.tecF === "ore" ? bottoneSveglia() + vMieOre(me)
@@ -3775,7 +3777,7 @@ function menuTecnico(){
   const t = today(), me = ui.tecnico, free = S.interventi.filter(x => !x.tecnico && x.stato === "Programmato" && x.data >= addDays(t, -7));
   const pross = S.interventi.filter(x => haTec(x, me) && x.stato !== "Annullato" && x.data > t && x.stato !== "In corso");
   const voci = [["prossimi", "📋", `Prossimi lavori (${pross.length})`], ["cal", "📅", "Calendario del mese"], ["cli", "👥", "Clienti"], ["inviati", "📨", "Rapportini inviati"],
-    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["manuali", "📚", "Manuali tecnici"], ["liberi", "🙋", `Lavori da assegnare (${free.length})`]];
+    ["furgone", "🚐", "Furgone"], ["ore", "⏱", "Le mie ore, ferie e permessi"], ["manuali", "📚", "Manuali tecnici"], ...(soloMiei() ? [] : [["liberi", "🙋", `Lavori da assegnare (${free.length})`]])];
   const ov = modal(`<h2>Menu</h2><button class="btn pri big" data-m="tecnew" style="margin-bottom:10px">+ Lavoro non programmato</button>
     ${voci.map(([k, i, l]) => `<button class="btn" data-m="${k}" style="width:100%;justify-content:flex-start;text-align:left;margin-bottom:6px">${i} ${esc(l)}</button>`).join("")}
     <div class="acts"><span class="sp"></span><button class="btn" data-m="x">Chiudi</button></div>`);
@@ -3783,7 +3785,8 @@ function menuTecnico(){
 }
 function vTecClienti(){
   const q = ui.q.toLowerCase();
-  const list = clientiVisibili().filter(c => !q || [c.nome, c.citta, c.telefono, c.indirizzo].join(" ").toLowerCase().includes(q)).sort((a,b) => (a.nome||"").localeCompare(b.nome||""));
+  const suoi = soloMiei() ? new Set(S.interventi.map(x => x.clienteId)) : null; // il tecnico vede solo i clienti dei suoi lavori (cercando almeno 3 lettere trova anche gli altri recenti)
+  const list = clientiVisibili().filter(c => (!suoi || suoi.has(c.id) || q.length >= 3) && (!q || [c.nome, c.citta, c.telefono, c.indirizzo].join(" ").toLowerCase().includes(q))).sort((a,b) => (a.nome||"").localeCompare(b.nome||""));
   return `<input class="search" placeholder="Cerca cliente per nome, città, telefono…" value="${esc(ui.q)}" data-q>
   <button class="btn pri big" data-a="tecnewcli" style="margin-bottom:12px">+ Nuovo cliente</button>
   ${list.length ? list.slice(0, 80).map(c => `<div class="card tap" data-tcli="${c.id}"><div class="t">${esc(c.nome)}</div><div class="m">${esc([addr(c), c.telefono].filter(Boolean).join(" · "))}</div></div>`).join("") : empty(S.clienti.length ? "Nessun cliente trovato: crealo con il pulsante sopra." : "Nessun cliente ancora.")}`;
@@ -3887,6 +3890,21 @@ function vChoose(){
 // Pagina "Altro" dell'ufficio. Dati: ordini/{id}, contratti/{id}, contabilita/{id} (solo titolare e chi ha utenti.contabilita),
 // magazzino.furgoni = {nomeTecnico: quantità}, impianti.ultimoControlloPerdite, interventi.inizioPos / rapportino.finePos.
 const ruolo = () => (mioAccount() || {}).ruolo || "";
+// I tecnici (ruolo "tecnico") vedono SOLO i lavori a loro assegnati: ogni intervento ha tecKey = nomi dei tecnici in minuscolo
+// (anche altriTecnici e squadre dei cantieri). Le regole lo impongono; lo ricalcolano save/patch, l'ufficio (allineaTecKey) e scripts/tec-key.js.
+const soloMiei = () => ruolo() === "tecnico";
+const chiaveMia = () => { const p = mioAccount() || {}; return String(p.tecnico || p.nome || "").trim().toLowerCase(); }; // come tecMio() in firestore.rules
+function tecKeyDi(x){
+  const nomi = [x.tecnico, x.tecnico2, ...(Array.isArray(x.altriTecnici) ? x.altriTecnici : [])];
+  if (x.cantiere && x.squadre && typeof x.squadre === "object") Object.values(x.squadre).forEach(q => { if (q) nomi.push(q.tecnico, q.tecnico2, ...(Array.isArray(q.altri) ? q.altri : [])); });
+  return [...new Set(nomi.map(n => String(n || "").trim().toLowerCase()).filter(Boolean))].sort();
+}
+const _tkFatti = new Set();
+function allineaTecKey(){ // l'ufficio sistema da solo i lavori scritti da altri (script, vecchie versioni) senza l'elenco giusto
+  if (!db || soloMiei() || !uffVero()) return;
+  const da = S.interventi.filter(x => !_tkFatti.has(x.id) && JSON.stringify(tecKeyDi(x)) !== JSON.stringify(x.tecKey || null)).slice(0, 300);
+  if (!da.length) return; const b = db.batch(); da.forEach(x => { _tkFatti.add(x.id); b.update(db.collection("interventi").doc(x.id), {tecKey: tecKeyDi(x)}); }); b.commit().catch(() => {});
+}
 // solo ufficio e amministratore eliminano (lo impongono anche le regole del database); senza account (prove) sì
 const puoEliminare = () => !mioAccount() || sonoTitolare() || ["admin", "ufficio", "ufficio_tecnico"].includes(ruolo());
 const sonoTitolare = () => !!(window.ITEAM && window.ITEAM.isOwner && window.ITEAM.isOwner());

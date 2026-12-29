@@ -17,7 +17,9 @@
       return { doc(id){ return mkDoc(col, id || ("id" + (++n))); },
       async add(b){ const id = "id" + (++n); await mkDoc(col, id).set(b); return {id}; },
       orderBy(f, dir){ return q([f, dir]); }, limit(k){ return q(null, k); },
-      where(f, op, v){ const ok = d => op === "==" ? d[f] === v : op === ">" ? d[f] > v : true;
+      where(f, op, v){ // array-contains: se tecKey manca (dati di prova vecchi) si fa come scripts/tec-key.js, cioè come dopo l'allineamento
+        const tk = d => Array.isArray(d[f]) ? d[f] : f === "tecKey" ? [d.tecnico, d.tecnico2, ...(d.altriTecnici || []), ...(d.cantiere && d.squadre ? Object.values(d.squadre).flatMap(q => [q.tecnico, q.tecnico2, ...(q.altri || [])]) : [])].filter(Boolean).map(x => String(x).trim().toLowerCase()) : [];
+        const ok = d => op === "==" ? d[f] === v : op === ">" ? d[f] > v : op === "array-contains" ? tk(d).includes(v) : true;
         const docs = () => { const o = store[col] || {}; return Object.keys(o).filter(k => ok(o[k])).map(k => docSnap(col, k)); };
         return { async get(){ return {docs: docs()}; }, onSnapshot(fn){ const f = () => fn({metadata: {fromCache: false}, docs: docs(), docChanges: () => []}); subs.push(f); setTimeout(f); return () => {}; } }; },
       async get(){ const o = store[col] || {}; return {docs: Object.keys(o).map(k => docSnap(col, k))}; },
